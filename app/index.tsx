@@ -10,11 +10,50 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { colors, radii, spacing } from '@/design-system/tokens';
+import { authApi } from '@/core/api/auth-api';
+import { secureTokenStorage } from '@/core/storage/secure-token';
+import { useAuthStore } from '@/stores/auth-store';
 
 export default function SplashScreen() {
   useEffect(() => {
-    const timer = setTimeout(() => router.replace('/login'), 1600);
-    return () => clearTimeout(timer);
+    let cancelled = false;
+
+    const restoreSession = async () => {
+      useAuthStore.getState().setRestoring(true);
+      await new Promise((resolve) => setTimeout(resolve, 800));
+
+      try {
+        const token = await secureTokenStorage.get();
+        if (!token) {
+          if (!cancelled) router.replace('/login');
+          return;
+        }
+
+        const user = await authApi.me();
+        if (cancelled) return;
+        useAuthStore.getState().setUser(user);
+
+        const roleRoutes: Record<string, string> = {
+          parent: '/dashboard-preview/parent',
+          student: '/dashboard-preview/student',
+          teacher: '/dashboard-preview/teacher',
+          'school-admin': '/dashboard-preview/school-admin',
+          principal: '/dashboard-preview/school-admin',
+        };
+        router.replace(roleRoutes[user.role] ?? '/dashboard-preview');
+      } catch {
+        await secureTokenStorage.clear();
+        useAuthStore.getState().clearUser();
+        if (!cancelled) router.replace('/login');
+      } finally {
+        if (!cancelled) useAuthStore.getState().setRestoring(false);
+      }
+    };
+
+    void restoreSession();
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
   return (

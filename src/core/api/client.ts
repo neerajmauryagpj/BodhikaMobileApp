@@ -4,9 +4,7 @@ import { secureTokenStorage } from '@/core/storage/secure-token';
 
 export function createApiClient() {
   if (!environment.apiBaseUrl) {
-    throw new Error(
-      'EXPO_PUBLIC_API_URL is required before creating the BODHIKA API client.',
-    );
+    throw new Error('API_NOT_CONFIGURED');
   }
 
   const client = axios.create({
@@ -26,6 +24,16 @@ export function createApiClient() {
 
     return request;
   });
+
+  client.interceptors.response.use(
+    (response) => response,
+    async (error) => {
+      if (error.response?.status === 401) {
+        await secureTokenStorage.clear();
+      }
+      return Promise.reject(error);
+    },
+  );
 
   return client;
 }

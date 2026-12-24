@@ -1,62 +1,184 @@
-# Database Analysis for BODHIKA Mobile
+# BODHIKA Mobile - Database Analysis
 
-## Source and caveat
+**Audit date:** 2026-12-24
+**Scope:** Sprint 01 only
+**Schema evidence:** live migration status plus migration source. No migration or data operation was performed.
 
-This is a migration-based schema inventory, not a report from a connected production database. The repository contains 65 migration files. Confirm the deployed schema and any manual migrations before implementation. No migrations or seeders were modified.
+## Executive result
 
-## Core tables and relationships
+The available database reports all 65 migration files in batch 1 as ran. This confirms migration coverage but is not a substitute for production schema or data verification.
 
-| Area | Tables | Relevant relationships / mobile use |
+The data model already contains the entities needed for a large part of the requested mobile scope. It also contains gaps and ambiguities that must be resolved before API contracts are frozen.
+
+## Verified migration status
+
+All 65 checked-in migrations reported `[1] Ran`, including:
+
+- users and authentication tables;
+- schools and academic setup;
+- guardians and students;
+- staff;
+- attendance;
+- timetable;
+- exams and marks;
+- fee structures and payments;
+- homework and submissions;
+- announcements and notifications;
+- library, inventory, transport, hostel and related modules.
+
+No live row counts or production-only manual schema changes were inspected.
+
+## Core relationship map
+
+| Domain | Key tables | Main relationships |
 |---|---|---|
-| Schools and users | `schools`, `users`, `academic_years` | `users.school_id` is nullable; each school has a slug, settings, locale/currency/timezone and status |
-| Roles and permissions | `roles`, `permissions`, `model_has_roles`, `model_has_permissions`, `role_has_permissions` | Spatie RBAC pivots; roles/permissions are configured for guard `web` |
-| Academic setup | `classes`, `sections`, `subjects`, `shifts`, `holidays` | Classes belong to a school; sections reference classes; subjects reference classes |
-| Students / parents | `guardians`, `students`, `student_documents` | Guardian has optional `user_id`; each student has school, optional `user_id`, class, optional section and guardian |
-| Staff | `departments`, `designations`, `staff`, `staff_documents` | Staff has optional `user_id`, department and designation; teacher identity maps through staff |
-| Attendance | `attendances` | Polymorphic `attendable_type` / `attendable_id`, date and status; uniqueness across school/date/attendable |
-| Timetable | `timetables` | School, class, optional section, subject, optional teacher (`staff`), weekday and time slot |
-| Exams/results | `grade_scales`, `exams`, `marks` | Exams reference class; marks reference exam, student and subject |
-| Fees | `fee_categories`, `fee_structures`, `fee_payments` | Fee payment references student and fee structure; stores due/paid, discount/fine, status, date, method and receipt |
-| Homework/lessons | `homework`, `homework_submissions`, `lesson_plans`, `syllabi`, `online_classes` | Homework references class/subject/optional staff teacher; submissions are unique per homework/student |
-| Communication | `announcements`, `messages`, `email_templates`, `school_notifications` | Announcements have audience/class/role fields; notifications are per school/user with channel and read timestamp |
-| Other school operations | `books`, `book_issues`, `book_reservations`, inventory/asset tables, `vehicles`, `routes`, `student_route`, hostel tables, HR/payroll tables | Existing domain extensions; not in the first mobile slice |
-| Platform/subscriptions | `coupons`, `packages`, `package_modules`, `school_subscriptions`, `school_modules`, `platform_settings` | Super-admin/package administration; separate from initial school-user mobile experiences |
-| Framework/audit | `password_reset_tokens`, `sessions`, `cache`, `cache_locks`, `jobs`, `job_batches`, `failed_jobs`, `activity_log` | Laravel infrastructure and activity audit storage |
+| Tenant | `schools` | Tenant root; related entities carry `school_id` |
+| Users | `users` | Optional `school_id`; Spatie roles; soft deletes |
+| Academic setup | `classes`, `sections`, `subjects`, `shifts`, `academic_years`, `holidays` | School-scoped academic structure |
+| Students | `students`, `student_documents`, `guardians` | Student has optional user, class, section and guardian |
+| Staff | `staff`, `departments`, `designations`, `staff_documents` | Staff has optional user account |
+| Attendance | `attendances` | Polymorphic student/staff target; unique per tenant/date/target |
+| Timetable | `timetables` | Class, section, subject and staff teacher |
+| Examinations | `exams`, `grade_scales`, `marks` | Exam, student and subject relationships |
+| Fees | `fee_categories`, `fee_structures`, `fee_payments` | Payment belongs to student, structure and school |
+| Homework | `homework`, `homework_submissions`, `lesson_plans`, `syllabi`, `online_classes` | Class/section/subject and optional staff teacher |
+| Communication | `announcements`, `messages`, `email_templates`, `school_notifications` | School/audience/user communication |
+| Operations | Library, inventory, transport, hostel, HR, payroll, admissions | Present but outside initial read scope |
+| Platform | Packages, subscriptions, coupons, school modules | Super-admin scope |
 
-## Important schema details
+## Tenant and ownership model
 
-- `users` stores name, email, optional phone/avatar, status, password, login timestamps, `remember_token`, timestamps, and soft deletes. Its `school_id` is nullable and indexed.
-- `students` stores identity/admission fields and has explicit foreign keys to school, optional user, class, optional section and optional guardian. Student records have soft deletes.
-- `guardians` stores contact/relationship information and an optional user account. Its child collection is represented by `students.guardian_id`.
-- `staff` stores employment fields and optional user linkage; the teacher association in timetable/homework points to `staff`, not directly to `users`.
-- Attendance is polymorphic and has no soft-delete column in the migration. Client/API resources should expose a normalized student/staff attendance view rather than leaking PHP morph type strings.
-- `fee_payments` stores the accounting record and a method enum, but the inspected migration has no gateway transaction ID, payment intent, provider status, or idempotency key.
-- `school_notifications` stores per-user notification rows, including `channel` (`in-app`, `email`, `sms`, `push`) and `read_at`. No device-token table was found.
-- Soft deletes are present on many principal entities, but not uniformly on all domain tables. Do not assume every table supports `deleted_at`.
-- `schools` is a tenant root, so it has no `school_id`; the shared database also contains global/platform tables.
+Most domain models use `BelongsToSchool`, which:
 
-## Tenant model
+- adds `SchoolScope`;
+- sets `school_id` to `auth()->user()->school_id` during creation;
+- bypasses tenant filtering for super-admin.
 
-Most domain entities carry a `school_id` and many models use `App\Traits\BelongsToSchool`, which applies `App\Scopes\SchoolScope`. The scope skips filtering for `super-admin` and only filters when the current authenticated user has a non-null `school_id`. `users` is not using that trait. The API must derive tenant scope from the authenticated principal and additionally enforce school and relationship ownership for all requested records.
+Important exceptions and risks:
 
-## Data issues to resolve before API contracts
+- `users` is not tenant-scoped;
+- `users.school_id` is nullable;
+- parent and student profile links are optional;
+- staff-to-user and student-to-user links are optional;
+- composite `(school_id, id)` foreign keys are not consistently present;
+- soft deletes are present on many but not every domain table.
 
-1. `announcements.audience` is an enum of `all`, `class`, and `role`; portal queries also test `students` and `parents`. Such values cannot be stored under the shown migration constraint. Define a compatible audience contract and migrate only after backend approval.
-2. Parent and student access depends on optional profile links (`guardians.user_id` and `students.user_id`). Decide how the API reports an unlinked account (e.g. explicit 403/422 contract) rather than returning misleading empty success data.
-3. Data is school-specific in several tables, but not every foreign key is a composite `(school_id, id)` constraint. Enforce same-school relationships in server validation/policies; a valid foreign key alone does not establish tenant ownership.
-4. Payment methods suggest local options but do not define online payment lifecycle. Keep mobile fee history read-only until payment provider, callback verification, and reconciliation behavior are approved.
+The API must not rely on global scope alone. It must resolve and verify the authenticated profile before returning any record.
 
-## Relevant source files
+## Mobile-critical relationships
 
-- `database/migrations/0001_01_01_000000_create_users_table.php`
-- `database/migrations/2026_03_31_054528_create_schools_table.php`
-- `database/migrations/2026_03_31_071807_create_guardians_table.php`
-- `database/migrations/2026_03_31_071808_create_students_table.php`
-- `database/migrations/2026_03_31_090001_create_attendances_table.php`
-- `database/migrations/2026_03_31_100001_create_timetables_table.php`
-- `database/migrations/2026_03_31_110002_create_exams_table.php`
-- `database/migrations/2026_03_31_110003_create_marks_table.php`
-- `database/migrations/2026_03_31_120003_create_fee_payments_table.php`
-- `database/migrations/2026_03_31_180001_create_homework_table.php`
-- `database/migrations/2026_03_31_132951_create_announcements_table.php`
-- `database/migrations/2026_03_31_132952_create_school_notifications_table.php`
+### Parent to student
+
+- `guardians.user_id` is nullable and links a guardian account to `users`.
+- `students.guardian_id` links a student to a guardian.
+- A user can potentially have multiple linked children through the guardian relation.
+
+Required API behavior:
+
+- no client-supplied guardian or child ID may bypass this link;
+- list children only through the authenticated guardian;
+- use explicit `linked=false` or `403` behavior for an account without a guardian;
+- verify school on every child lookup.
+
+### Student to account
+
+- `students.user_id` is nullable.
+- The current student portal resolves the one linked student using user and tenant IDs.
+
+Required API behavior:
+
+- distinguish a valid student with no profile link from an unauthorized student ID;
+- verify both `student.school_id` and `student.user_id`;
+- never accept a student ID from the client as sufficient ownership.
+
+### Teacher to staff and assignments
+
+- `staff.user_id` is nullable.
+- timetable and homework use `staff_id`/teacher IDs according to their migrations/models.
+- assigned classes and subjects are not represented by a dedicated simple teacher-assignment table.
+
+Required API behavior:
+
+- resolve teacher through `staff.user_id`;
+- verify assignments from timetable/homework/exam relationships;
+- define permissions and assignment rules before teacher write APIs.
+
+## High-risk schema areas
+
+### Attendance
+
+`attendances`:
+
+- polymorphic target (`attendable_type`, `attendable_id`);
+- status enum: `present`, `absent`, `late`, `half_day`;
+- unique tenant/date/morph target;
+- no soft-delete column;
+- no explicit submission/audit actor column.
+
+The API should expose normalized student attendance, never PHP morph strings.
+
+### Timetable
+
+`timetables` has class, optional section, subject, optional staff teacher, weekday and time fields. The API must validate:
+
+- same-school class/section/subject/teacher;
+- section and class compatibility;
+- duplicate or overlapping periods;
+- teacher authorization.
+
+### Examinations and marks
+
+The database contains exam, mark and grade-scale records. It does not prove which exam states are publishable.
+
+Before exposing results:
+
+- inspect exam status and publication semantics;
+- verify no unpublished marks are returned;
+- keep grading/calculation in Laravel;
+- define correction and re-entry audit behavior.
+
+### Fees and payments
+
+`fee_payments` contains due, paid, discount, fine, status and method fields.
+
+Missing payment lifecycle fields:
+
+- gateway provider;
+- provider transaction ID;
+- payment intent/order ID;
+- idempotency key;
+- callback verification status;
+- refund fields;
+- reconciliation status.
+
+Keep mobile fees read-only until this lifecycle is designed and approved.
+
+### Announcements
+
+The migration enum is `all`, `class`, `role`, with `target_role` and `class_id`. Portal code also compares `students` and `parents`, which are not in the enum.
+
+This must be reconciled as an additive schema/contract decision before role-targeted APIs.
+
+### Notifications
+
+`school_notifications` includes:
+
+- per-user rows;
+- channel enum;
+- JSON data;
+- read timestamp.
+
+No device-token table or Expo/provider integration was found. Additive design is required for push registration and revocation.
+
+## Data change policy
+
+Sprint 01 changes no schema and no data.
+
+Before any later migration:
+
+1. verify deployed MySQL schema and manual changes;
+2. add only approved additive columns/tables;
+3. document backup and rollback;
+4. do not run destructive migrations or data resets;
+5. test tenant and relationship constraints;
+6. obtain owner approval.

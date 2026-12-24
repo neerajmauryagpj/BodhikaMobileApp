@@ -3,13 +3,8 @@ import { router } from 'expo-router';
 import {
   Eye,
   EyeOff,
-  GraduationCap,
   LockKeyhole,
   Mail,
-  ShieldCheck,
-  UserRound,
-  UsersRound,
-  type LucideIcon,
 } from 'lucide-react-native';
 import { useState } from 'react';
 import { Controller, useForm } from 'react-hook-form';
@@ -27,6 +22,10 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { z } from 'zod';
 import { colors, radii, spacing } from '@/design-system/tokens';
+import { AppButton } from '@/design-system/components/AppButton';
+import { authApi } from '@/core/api/auth-api';
+import { secureTokenStorage } from '@/core/storage/secure-token';
+import { useAuthStore } from '@/stores/auth-store';
 
 const loginSchema = z.object({
   email: z.string().trim().email('Enter a valid email address.'),
@@ -34,13 +33,6 @@ const loginSchema = z.object({
 });
 
 type LoginValues = z.infer<typeof loginSchema>;
-
-const previewRoles = [
-  { label: 'Parent', path: '/dashboard-preview/parent', icon: UsersRound },
-  { label: 'Student', path: '/dashboard-preview/student', icon: GraduationCap },
-  { label: 'Teacher', path: '/dashboard-preview/teacher', icon: UserRound },
-  { label: 'Admin', path: '/dashboard-preview/school-admin', icon: ShieldCheck },
-] as const;
 
 export default function LoginScreen() {
   const [passwordVisible, setPasswordVisible] = useState(false);
@@ -54,10 +46,36 @@ export default function LoginScreen() {
     defaultValues: { email: '', password: '' },
   });
 
-  const submitLogin = handleSubmit(() => {
-    setApiMessage(
-      'Sign-in is not connected yet. It will be enabled when the approved mobile API is available.',
-    );
+  const submitLogin = handleSubmit(async ({ email, password }) => {
+    try {
+      setApiMessage(null);
+      const result = await authApi.login(email, password);
+      await secureTokenStorage.set(result.data.token);
+      useAuthStore.getState().setUser(result.data.user);
+
+      const roleRoutes: Record<string, string> = {
+        parent: '/dashboard-preview/parent',
+        student: '/dashboard-preview/student',
+        teacher: '/dashboard-preview/teacher',
+        'school-admin': '/dashboard-preview/school-admin',
+        principal: '/dashboard-preview/school-admin',
+      };
+      router.replace(roleRoutes[result.data.user.role] ?? '/dashboard-preview');
+    } catch (error: any) {
+      if (error?.message === 'API_NOT_CONFIGURED') {
+        setApiMessage('Mobile API URL is not configured.');
+      } else if (error?.response?.status === 401) {
+        setApiMessage('Your session has expired. Sign in again.');
+      } else if (error?.response?.status === 429) {
+        setApiMessage('Too many login attempts. Please wait and try again.');
+      } else if (error?.response?.data?.message) {
+        setApiMessage(error.response.data.message);
+      } else if (error?.response?.data?.errors?.email?.[0]) {
+        setApiMessage(error.response.data.errors.email[0]);
+      } else {
+        setApiMessage('Unable to sign in. Check your connection and try again.');
+      }
+    }
   });
 
   return (
@@ -197,40 +215,13 @@ export default function LoginScreen() {
               </View>
             ) : null}
 
-            <Pressable
-              accessibilityRole="button"
-              disabled={isSubmitting}
+            <AppButton
+              label="Sign in"
+              loading={isSubmitting}
               onPress={() => void submitLogin()}
-              style={({ pressed }) => [
-                styles.submitButton,
-                pressed ? styles.submitButtonPressed : null,
-                isSubmitting ? styles.submitButtonDisabled : null,
-              ]}
-            >
-              <Text style={styles.submitButtonText}>Sign in</Text>
-            </Pressable>
+            />
           </View>
 
-          <View style={styles.footer}>
-            <View style={styles.footerRule} />
-            <Text style={styles.footerText}>
-              Preview dashboards
-            </Text>
-            <View style={styles.previewRoles}>
-              {previewRoles.map(({ label, path, icon: Icon }, index) => (
-                <PreviewRoleButton
-                  key={label}
-                  Icon={Icon}
-                  index={index}
-                  label={label}
-                  onPress={() => router.push(path)}
-                />
-              ))}
-            </View>
-            <Text style={styles.footerNote}>
-              Preview only. Your actual role is determined by your account.
-            </Text>
-          </View>
         </ScrollView>
       </KeyboardAvoidingView>
     </SafeAreaView>
@@ -369,66 +360,4 @@ const styles = StyleSheet.create({
     fontWeight: '700',
     textAlign: 'center',
   },
-  previewRoles: {
-    flexDirection: 'row',
-    justifyContent: 'center',
-    flexWrap: 'wrap',
-    gap: spacing.sm,
-  },
-  previewRole: {
-    flex: 1,
-    minWidth: 72,
-    minHeight: 54,
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: spacing.xs,
-    paddingHorizontal: spacing.sm,
-    borderWidth: 1,
-    borderColor: colors.border,
-    borderRadius: radii.md,
-    backgroundColor: colors.white,
-  },
-  previewRoleText: {
-    color: colors.navy,
-    fontSize: 12,
-    fontWeight: '600',
-  },
-  previewRolePressed: {
-    backgroundColor: colors.blueTint,
-    borderColor: colors.royalBlue,
-  },
-  footerNote: {
-    color: colors.textSecondary,
-    fontSize: 11,
-    textAlign: 'center',
-  },
 });
-
-function PreviewRoleButton({
-  Icon,
-  index,
-  label,
-  onPress,
-}: {
-  Icon: LucideIcon;
-  index: number;
-  label: string;
-  onPress: () => void;
-}) {
-  const iconColor = index === 0 ? colors.saffron : colors.royalBlue;
-
-  return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={`Preview ${label} dashboard`}
-      onPress={onPress}
-      style={({ pressed }) => [
-        styles.previewRole,
-        pressed ? styles.previewRolePressed : null,
-      ]}
-    >
-      <Icon color={iconColor} size={19} />
-      <Text style={styles.previewRoleText}>{label}</Text>
-    </Pressable>
-  );
-}

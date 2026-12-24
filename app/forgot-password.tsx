@@ -17,6 +17,8 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { z } from 'zod';
 import { colors, radii, spacing } from '@/design-system/tokens';
+import { AppButton } from '@/design-system/components/AppButton';
+import { authApi } from '@/core/api/auth-api';
 
 const recoverySchema = z.object({
   email: z.string().trim().email('Enter a valid email address.'),
@@ -35,10 +37,19 @@ export default function ForgotPasswordScreen() {
     defaultValues: { email: '' },
   });
 
-  const submitRecovery = handleSubmit(() => {
-    setApiMessage(
-      'Password recovery is not connected yet. Please contact your school administrator for help.',
-    );
+  const submitRecovery = handleSubmit(async ({ email }) => {
+    try {
+      await authApi.forgotPassword(email);
+      setApiMessage('If the account exists, a password reset link has been sent.');
+    } catch (error: any) {
+      if (error?.message === 'API_NOT_CONFIGURED') {
+        setApiMessage('Mobile API URL is not configured.');
+      } else if (error?.response?.status === 429) {
+        setApiMessage('Too many requests. Please wait and try again.');
+      } else {
+        setApiMessage('Unable to send a reset link. Check your connection and try again.');
+      }
+    }
   });
 
   return (
@@ -123,18 +134,11 @@ export default function ForgotPasswordScreen() {
               </View>
             ) : null}
 
-            <Pressable
-              accessibilityRole="button"
-              disabled={isSubmitting}
+            <AppButton
+              label="Continue"
+              loading={isSubmitting}
               onPress={() => void submitRecovery()}
-              style={({ pressed }) => [
-                styles.submitButton,
-                pressed ? styles.submitButtonPressed : null,
-                isSubmitting ? styles.submitButtonDisabled : null,
-              ]}
-            >
-              <Text style={styles.submitButtonText}>Continue</Text>
-            </Pressable>
+            />
           </View>
 
           <View style={styles.footer}>

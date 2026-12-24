@@ -8,6 +8,7 @@ export type MobileRole =
 export interface AuthenticatedUser {
   id: number;
   name: string;
+  email: string;
   role: MobileRole;
-  schoolId: number | null;
+  school_id: number | null;
 }

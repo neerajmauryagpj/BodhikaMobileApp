@@ -11,6 +11,9 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { PortalTabBar } from '@/features/portal/PortalTabBar';
+import { AttendanceHistoryContent } from '@/features/academic/AttendanceHistoryContent';
+import { ExaminationResultsContent } from '@/features/academic/ExaminationResultsContent';
+import { TimetableContent } from '@/features/academic/TimetableContent';
 import {
   portalContent,
   portalRoleLabels,
@@ -19,6 +22,7 @@ import {
   type PortalSection,
 } from '@/features/portal/portal-content';
 import { colors, radii, spacing } from '@/design-system/tokens';
+import { cardSurface } from '@/design-system/card-style';
 
 const dashboardRoutes: Record<PortalRole, string> = {
   parent: '/dashboard-preview/parent',
@@ -43,9 +47,9 @@ export default function PortalSectionScreen() {
     return (
       <SafeAreaView style={styles.safeArea}>
         <View style={styles.invalidState}>
-          <Text style={styles.title}>Preview unavailable</Text>
+          <Text style={styles.title}>Section unavailable</Text>
           <Text style={styles.description}>
-            Choose a parent or student preview from its dashboard.
+            Choose a parent or student section from its dashboard.
           </Text>
           <Pressable
             accessibilityRole="button"
@@ -99,7 +103,7 @@ function PortalContent({
           </View>
           <View style={styles.roleBadge}>
             <Text style={styles.roleBadgeText}>
-              {portalRoleLabels[role]} preview
+              {portalRoleLabels[role]}
             </Text>
           </View>
         </View>
@@ -112,43 +116,53 @@ function PortalContent({
           <Text style={styles.description}>{content.description}</Text>
         </View>
 
-        <View style={styles.accountNotice}>
-          <Text style={styles.accountNoticeTitle}>Preview only</Text>
-          <Text style={styles.accountNoticeText}>
-            This screen has no connected school account. It does not display
-            sample records or make API requests.
-          </Text>
-        </View>
-
-        <View style={styles.sectionHeader}>
-          <View>
-            <Text style={styles.sectionTitle}>{content.dataTitle}</Text>
-            <Text style={styles.sectionSubtitle}>
-              {content.dataDescription}
-            </Text>
-          </View>
-          <ChevronRight color={colors.textSecondary} size={18} />
-        </View>
-
-        <View style={styles.metrics}>
-          {content.metrics.map((metric) => (
-            <View key={metric} style={styles.metricCard}>
-              <Text style={styles.metricValue}>—</Text>
-              <Text style={styles.metricLabel}>{metric}</Text>
-              <Text style={styles.metricCaption}>After sign-in</Text>
+        {section === 'attendance' ? (
+          <AttendanceHistoryContent role={role} />
+        ) : role === 'student' && section === 'timetable' ? (
+          <TimetableContent role="student" />
+        ) : section === 'results' ? (
+          <ExaminationResultsContent role={role} />
+        ) : (
+          <>
+            <View style={[cardSurface, styles.accountNotice]}>
+              <Text style={styles.accountNoticeTitle}>Account section</Text>
+              <Text style={styles.accountNoticeText}>
+                This section is ready for its approved API integration and does
+                not display mock school records.
+              </Text>
             </View>
-          ))}
-        </View>
 
-        <View style={styles.emptyPanel}>
-          <View style={styles.emptyIcon}>
-            <Icon color={colors.royalBlue} size={24} />
-          </View>
-          <Text style={styles.emptyTitle}>{content.emptyTitle}</Text>
-          <Text style={styles.emptyDescription}>
-            {content.emptyDescription}
-          </Text>
-        </View>
+            <View style={styles.sectionHeader}>
+              <View>
+                <Text style={styles.sectionTitle}>{content.dataTitle}</Text>
+                <Text style={styles.sectionSubtitle}>
+                  {content.dataDescription}
+                </Text>
+              </View>
+              <ChevronRight color={colors.textSecondary} size={18} />
+            </View>
+
+            <View style={styles.metrics}>
+              {content.metrics.map((metric) => (
+                <View key={metric} style={[cardSurface, styles.metricCard]}>
+                  <Text style={styles.metricValue}>—</Text>
+                  <Text style={styles.metricLabel}>{metric}</Text>
+                  <Text style={styles.metricCaption}>After sign-in</Text>
+                </View>
+              ))}
+            </View>
+
+            <View style={[cardSurface, styles.emptyPanel]}>
+              <View style={styles.emptyIcon}>
+                <Icon color={colors.royalBlue} size={24} />
+              </View>
+              <Text style={styles.emptyTitle}>{content.emptyTitle}</Text>
+              <Text style={styles.emptyDescription}>
+                {content.emptyDescription}
+              </Text>
+            </View>
+          </>
+        )}
 
         <Pressable
           accessibilityRole="button"
@@ -256,8 +270,7 @@ const styles = StyleSheet.create({
   },
   accountNotice: {
     padding: spacing.lg,
-    borderRadius: radii.md,
-    backgroundColor: colors.blueTint,
+    borderRadius: radii.lg,
     marginBottom: spacing.xxl,
   },
   accountNoticeTitle: {
@@ -299,10 +312,7 @@ const styles = StyleSheet.create({
     minHeight: 92,
     flexGrow: 1,
     padding: spacing.md,
-    borderRadius: radii.md,
-    backgroundColor: colors.white,
-    borderWidth: 1,
-    borderColor: colors.border,
+    borderRadius: radii.lg,
   },
   metricValue: {
     color: colors.navy,
@@ -327,10 +337,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     paddingHorizontal: spacing.xl,
     paddingVertical: spacing.xxl,
-    borderRadius: radii.md,
-    backgroundColor: colors.white,
-    borderWidth: 1,
-    borderColor: colors.border,
+    borderRadius: radii.lg,
   },
   emptyIcon: {
     width: 52,

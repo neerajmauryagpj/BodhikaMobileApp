@@ -1,4 +1,4 @@
-import { Link, router } from 'expo-router';
+import { router } from 'expo-router';
 import {
   ArrowUpRight,
   Bell,
@@ -7,11 +7,13 @@ import {
   ChartNoAxesCombined,
   CheckCheck,
   ClipboardCheck,
+  Ellipsis,
   FileClock,
   GraduationCap,
   IndianRupee,
   ListChecks,
   Megaphone,
+  Settings,
   UserRound,
   UsersRound,
   WalletCards,
@@ -26,10 +28,18 @@ import {
 } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { LinearGradient } from 'expo-linear-gradient';
 import { PortalTabBar } from '@/features/portal/PortalTabBar';
 import type { PortalSection } from '@/features/portal/portal-content';
 import type { MobileRole } from '@/types/auth';
 import { colors, radii, spacing } from '@/design-system/tokens';
+import { authApi } from '@/core/api/auth-api';
+import { secureTokenStorage } from '@/core/storage/secure-token';
+import { useAuthStore } from '@/stores/auth-store';
+import { useQuery } from '@tanstack/react-query';
+import { dashboardApi, type DashboardSummary } from '@/core/api/dashboard-api';
+import { cardSurface, iconTones } from '@/design-system/card-style';
+import { AdminTabBar } from '@/features/admin/AdminTabBar';
 
 type DashboardRole = Exclude<MobileRole, 'principal'>;
 
@@ -42,6 +52,8 @@ interface Shortcut {
   label: string;
   icon: typeof UsersRound;
   section?: PortalSection;
+  resource?: 'students' | 'staff';
+  route?: '/school-attendance' | '/timetable' | '/exams';
 }
 
 interface DashboardContent {
@@ -131,10 +143,11 @@ const dashboardContent: Record<DashboardRole, DashboardContent> = {
       'Sign in to see assigned classes, student rosters, and today’s lessons.',
     shortcutsTitle: 'Teaching tools',
     shortcuts: [
-      { label: 'Mark attendance', icon: ClipboardCheck },
+      { label: 'Students', icon: UsersRound, resource: 'students' },
+      { label: 'Mark attendance', icon: ClipboardCheck, route: '/school-attendance' },
       { label: 'Homework', icon: BookOpen },
-      { label: 'Enter marks', icon: ChartNoAxesCombined },
-      { label: 'Timetable', icon: CalendarDays },
+      { label: 'Enter marks', icon: ChartNoAxesCombined, route: '/exams' },
+      { label: 'Timetable', icon: CalendarDays, route: '/timetable' },
     ],
   },
   'school-admin': {
@@ -144,8 +157,8 @@ const dashboardContent: Record<DashboardRole, DashboardContent> = {
     metrics: [
       { label: 'Students', icon: GraduationCap },
       { label: 'Teachers', icon: UsersRound },
-      { label: 'Fees due', icon: WalletCards },
-      { label: 'Attendance', icon: ClipboardCheck },
+      { label: 'Classes', icon: CalendarDays },
+      { label: 'Fees Dues', icon: WalletCards },
     ],
     sectionTitle: 'School overview',
     sectionDescription: 'Key updates from your school',
@@ -162,15 +175,93 @@ const dashboardContent: Record<DashboardRole, DashboardContent> = {
   },
 };
 
+const adminActions = [
+  { label: 'Students', icon: GraduationCap, route: null },
+  { label: 'Teachers', icon: UsersRound, route: null },
+  { label: 'Classes', icon: CalendarDays, route: null },
+  { label: 'Attendance', icon: ClipboardCheck, route: '/school-attendance' },
+  { label: 'Fees', icon: WalletCards, route: null },
+  { label: 'Reports', icon: ChartNoAxesCombined, route: null },
+  { label: 'Notices', icon: Megaphone, route: null },
+  { label: 'Settings', icon: Settings, route: null },
+  { label: 'More', icon: Ellipsis, route: null },
+] as const;
+
 interface DashboardScreenProps {
   role: DashboardRole;
 }
 
+function getDayGreeting(date = new Date()) {
+  const hour = date.getHours();
+  if (hour < 12) return 'Good Morning';
+  if (hour < 17) return 'Good Afternoon';
+  return 'Good Evening';
+}
+
+function getDisplayName(
+  role: DashboardRole,
+  userName?: string,
+) {
+  if (userName?.trim()) {
+    return userName;
+  }
+  if (role === 'school-admin') return 'Admin';
+  if (role === 'parent') return 'Parent';
+  if (role === 'student') return 'Student';
+  return 'Teacher';
+}
+
+async function signOut() {
+  try {
+    await authApi.logout();
+  } catch {
+    // Clear the local session even if the server token is already expired.
+  } finally {
+    await secureTokenStorage.clear();
+    useAuthStore.getState().clearUser();
+    router.replace('/login');
+  }
+}
+
 export function DashboardScreen({ role }: DashboardScreenProps) {
   const content = dashboardContent[role];
+  const authenticatedUser = useAuthStore((state) => state.user);
+  const dashboardQuery = useQuery({
+    queryKey: ['dashboard', authenticatedUser?.id, role],
+    queryFn: dashboardApi.get,
+    enabled: Boolean(
+      authenticatedUser &&
+        (authenticatedUser.role === role ||
+          (authenticatedUser.role === 'principal' && role === 'school-admin')),
+    ),
+  });
+  const summary = dashboardQuery.data;
+  const isLive = Boolean(authenticatedUser && summary);
+  const greeting = getDayGreeting();
+  const displayName = getDisplayName(role, authenticatedUser?.name);
+
+  if (role === 'school-admin') {
+    return (
+      <AdminDashboardScreen
+        displayName={displayName}
+        summary={summary}
+        isLoading={dashboardQuery.isLoading}
+        onRetry={() => void dashboardQuery.refetch()}
+      />
+    );
+  }
 
   if (role === 'parent' || role === 'student') {
-    return <FamilyDashboardScreen role={role} content={content} />;
+    return (
+      <FamilyDashboardScreen
+        role={role}
+        content={content}
+        summary={summary}
+        isLoading={dashboardQuery.isLoading}
+        isLive={isLive}
+        onRetry={() => void dashboardQuery.refetch()}
+      />
+    );
   }
 
   return (
@@ -188,9 +279,6 @@ export function DashboardScreen({ role }: DashboardScreenProps) {
             />
             <Text style={styles.brandName}>BODHIKA</Text>
           </View>
-          <View style={styles.previewBadge}>
-            <Text style={styles.previewBadgeText}>PREVIEW</Text>
-          </View>
         </View>
 
         <View style={styles.hero}>
@@ -198,19 +286,31 @@ export function DashboardScreen({ role }: DashboardScreenProps) {
             <View style={styles.heroDot} />
             <Text style={styles.heroEyebrowText}>{content.roleLabel} dashboard</Text>
           </View>
-          <Text style={styles.heroTitle}>{content.greeting}</Text>
+          <Text style={styles.heroTitle}>
+            {greeting},{'\n'}{displayName}
+          </Text>
           <Text style={styles.heroDescription}>{content.description}</Text>
           <View style={styles.heroFootnote}>
             <Bell color={colors.white} size={15} />
             <Text style={styles.heroFootnoteText}>
-              Connect the approved API to load account data
+              {isLive
+                ? 'Live school summary'
+                : dashboardQuery.isLoading
+                  ? 'Loading school summary'
+                  : 'Connect the approved API to load account data'}
             </Text>
           </View>
         </View>
 
         <View style={styles.metricsGrid}>
-          {content.metrics.map((metric) => (
-            <MetricCard key={metric.label} metric={metric} />
+          {content.metrics.map((metric, index) => (
+            <MetricCard
+              key={metric.label}
+              metric={metric}
+              value={summary?.metrics[index]?.value}
+              isLive={isLive}
+              toneIndex={index}
+            />
           ))}
         </View>
 
@@ -230,7 +330,7 @@ export function DashboardScreen({ role }: DashboardScreenProps) {
           </View>
         </View>
 
-        <View style={styles.emptyPanel}>
+        <View style={[cardSurface, styles.emptyPanel]}>
           <View style={styles.emptyIcon}>
             {role === 'teacher' ? (
               <GraduationCap color={colors.royalBlue} size={23} />
@@ -240,14 +340,13 @@ export function DashboardScreen({ role }: DashboardScreenProps) {
           </View>
           <Text style={styles.emptyTitle}>{content.emptyTitle}</Text>
           <Text style={styles.emptyDescription}>{content.emptyDescription}</Text>
-          <Text style={styles.dataNotice}>Preview only · no account data</Text>
         </View>
 
         <View style={styles.sectionHeader}>
           <View>
             <Text style={styles.sectionTitle}>{content.shortcutsTitle}</Text>
             <Text style={styles.sectionDescription}>
-              Preview the available screens
+              Available tools
             </Text>
           </View>
           <ArrowUpRight color={colors.textSecondary} size={18} />
@@ -263,12 +362,146 @@ export function DashboardScreen({ role }: DashboardScreenProps) {
           ))}
         </View>
 
-        <Link href="/dashboard-preview" asChild>
-          <Text accessibilityRole="link" style={styles.switchPreview}>
-            Preview another dashboard
-          </Text>
-        </Link>
+        <Pressable
+          accessibilityRole="button"
+          onPress={() => void signOut()}
+          style={styles.signOutButton}
+        >
+          <Text style={styles.signOutText}>Sign out</Text>
+        </Pressable>
       </ScrollView>
+    </SafeAreaView>
+  );
+}
+
+function AdminDashboardScreen({
+  displayName,
+  summary,
+  isLoading,
+  onRetry,
+}: {
+  displayName: string;
+  summary?: DashboardSummary;
+  isLoading: boolean;
+  onRetry: () => void;
+}) {
+  return (
+    <SafeAreaView style={styles.adminSafeArea}>
+      <StatusBar style="light" />
+      <View style={styles.adminLayout}>
+        <LinearGradient
+          colors={[colors.navy, colors.navy, '#BFD7EC', colors.background, colors.background]}
+          locations={[0, 0.18, 0.36, 0.54, 1]}
+          start={{ x: 0.5, y: 0 }}
+          end={{ x: 0.5, y: 1 }}
+          pointerEvents="none"
+          style={StyleSheet.absoluteFill}
+        />
+        <View style={styles.adminHeader}>
+          <View style={styles.adminGreeting}>
+            <Text style={styles.adminGreetingText}>{getDayGreeting()},</Text>
+            <Text style={styles.adminNameText}>{displayName} 👋</Text>
+          </View>
+          <Pressable
+            accessibilityLabel="Notifications"
+            accessibilityRole="button"
+            style={styles.adminNotificationButton}
+          >
+            <Bell color={colors.white} size={20} />
+            <View style={styles.notificationDot} />
+          </Pressable>
+        </View>
+
+        <ScrollView
+          contentContainerStyle={styles.adminScrollContent}
+          showsVerticalScrollIndicator={false}
+        >
+          <View style={[cardSurface, styles.adminActionsCard]}>
+            <Text style={styles.adminCardTitle}>Main Actions</Text>
+            <View style={styles.adminActionsGrid}>
+              {adminActions.map(({ label, icon: Icon, route }, index) => {
+                const tone = iconTones[index % iconTones.length];
+
+                return (
+                  <Pressable
+                    key={label}
+                    accessibilityRole={route || label === 'More' ? 'button' : undefined}
+                    disabled={!route && label !== 'More'}
+                    onPress={() =>
+                      route ? router.push(route) : router.push('/admin-modules')
+                    }
+                    style={styles.adminAction}
+                  >
+                    <View
+                      style={[
+                        styles.adminActionIcon,
+                        { backgroundColor: tone.backgroundColor },
+                      ]}
+                    >
+                      <Icon color={tone.color} size={22} strokeWidth={2.2} />
+                    </View>
+                    <Text style={styles.adminActionLabel}>{label}</Text>
+                  </Pressable>
+                );
+              })}
+            </View>
+          </View>
+
+          <View style={styles.adminOverviewHeading}>
+            <Text style={styles.adminCardTitle}>School Overview</Text>
+            {isLoading ? (
+              <Text style={styles.adminLoadingText}>Updating</Text>
+            ) : null}
+          </View>
+          <View style={[cardSurface, styles.adminOverviewCard]}>
+            {dashboardContent['school-admin'].metrics.map((metric, index) => {
+              const tone = iconTones[index];
+              const value = summary?.metrics[index]?.value;
+              const Icon = metric.icon;
+
+              return (
+                <View key={metric.label} style={styles.adminOverviewMetric}>
+                  <View
+                    style={[
+                      styles.adminOverviewIcon,
+                      { backgroundColor: tone.backgroundColor },
+                    ]}
+                  >
+                    <Icon color={tone.color} size={18} />
+                  </View>
+                  <Text
+                    numberOfLines={1}
+                    adjustsFontSizeToFit
+                    style={styles.adminOverviewValue}
+                  >
+                    {value === undefined ? '—' : value}
+                  </Text>
+                  <Text style={styles.adminOverviewLabel}>{metric.label}</Text>
+                </View>
+              );
+            })}
+          </View>
+          {!summary && !isLoading ? (
+            <Pressable
+              accessibilityRole="button"
+              onPress={onRetry}
+              style={styles.adminRetryButton}
+            >
+              <Text style={styles.adminRetryHint}>Retry loading overview</Text>
+            </Pressable>
+          ) : null}
+
+          <Pressable
+            accessibilityRole="button"
+            onPress={() => void signOut()}
+            style={styles.adminSignOut}
+          >
+            <Text style={styles.signOutText}>Sign out</Text>
+          </Pressable>
+        </ScrollView>
+
+        <AdminTabBar activeTab="home" />
+      </View>
     </SafeAreaView>
   );
 }
@@ -276,10 +509,21 @@ export function DashboardScreen({ role }: DashboardScreenProps) {
 function FamilyDashboardScreen({
   role,
   content,
+  summary,
+  isLoading,
+  isLive,
+  onRetry,
 }: {
   role: 'parent' | 'student';
   content: DashboardContent;
+  summary?: DashboardSummary;
+  isLoading: boolean;
+  isLive: boolean;
+  onRetry: () => void;
 }) {
+  const authenticatedUser = useAuthStore((state) => state.user);
+  const greeting = getDayGreeting();
+  const displayName = getDisplayName(role, authenticatedUser?.name);
   const portalShortcuts = content.shortcuts.filter(
     (shortcut): shortcut is Shortcut & { section: PortalSection } =>
       shortcut.section !== undefined,
@@ -300,7 +544,7 @@ function FamilyDashboardScreen({
               <Text style={styles.familyBrandName}>BODHIKA</Text>
             </View>
             <Pressable
-              accessibilityLabel="Open notifications preview"
+              accessibilityLabel="Open notifications"
               accessibilityRole="button"
               onPress={() =>
                 router.push({
@@ -314,15 +558,13 @@ function FamilyDashboardScreen({
               <View style={styles.notificationDot} />
             </Pressable>
           </View>
-          <Text style={styles.familyEyebrow}>YOUR SCHOOL DAY</Text>
+          <Text style={styles.familyEyebrow}>{greeting.toUpperCase()}</Text>
           <Text style={styles.familyGreeting}>
-            {role === 'parent'
-              ? 'Your family, in one place'
-              : 'Your learning day, in one place'}
+            {displayName}
           </Text>
           <View style={styles.familyRoleBadge}>
             <Text style={styles.familyRoleBadgeText}>
-              {content.roleLabel} preview · no account data
+              {content.roleLabel}
             </Text>
           </View>
         </View>
@@ -331,6 +573,31 @@ function FamilyDashboardScreen({
           contentContainerStyle={styles.familyScrollContent}
           showsVerticalScrollIndicator={false}
         >
+          {isLive ? (
+            <View style={styles.familyMetricsGrid}>
+              {summary?.metrics.map((metric) => (
+                <View key={metric.label} style={[cardSurface, styles.familyMetricCard]}>
+                  <Text style={styles.familyMetricValue}>{metric.value}</Text>
+                  <Text style={styles.familyMetricLabel}>{metric.label}</Text>
+                </View>
+              ))}
+            </View>
+          ) : (
+            <Pressable
+              accessibilityRole="button"
+              onPress={onRetry}
+              disabled={!isLoading}
+              style={[cardSurface, styles.familyStateCard]}
+            >
+              <Text style={styles.familyStateTitle}>
+                {isLoading ? 'Loading school summary' : 'School summary unavailable'}
+              </Text>
+              {!isLoading ? (
+                <Text style={styles.familyStateAction}>Tap to retry</Text>
+              ) : null}
+            </Pressable>
+          )}
+
           <View style={styles.familySectionHeader}>
             <View>
               <Text style={styles.familySectionTitle}>Quick access</Text>
@@ -366,7 +633,7 @@ function FamilyDashboardScreen({
             <CalendarDays color={colors.royalBlue} size={19} />
           </View>
 
-          <View style={styles.familyEmptyCard}>
+          <View style={[cardSurface, styles.familyEmptyCard]}>
             <View style={styles.familyEmptyIcon}>
               {role === 'parent' ? (
                 <UsersRound color={colors.royalBlue} size={22} />
@@ -378,19 +645,13 @@ function FamilyDashboardScreen({
             <Text style={styles.familyEmptyDescription}>
               {content.emptyDescription}
             </Text>
-            <Text style={styles.familyEmptyNote}>
-              Connect the approved API to load account information.
-            </Text>
           </View>
-
           <Pressable
             accessibilityRole="button"
-            onPress={() => router.push('/dashboard-preview')}
-            style={styles.otherDashboardsButton}
+            onPress={() => void signOut()}
+            style={styles.signOutButton}
           >
-            <Text style={styles.otherDashboardsText}>
-              Explore other dashboard previews
-            </Text>
+            <Text style={styles.signOutText}>Sign out</Text>
           </Pressable>
         </ScrollView>
 
@@ -410,7 +671,7 @@ function FamilyFeatureCard({
   index: number;
 }) {
   const Icon = shortcut.icon;
-  const tone = index % 4;
+  const tone = index % iconTones.length;
 
   return (
     <Pressable
@@ -422,6 +683,7 @@ function FamilyFeatureCard({
         })
       }
       style={({ pressed }) => [
+        cardSurface,
         styles.familyFeatureCard,
         pressed ? styles.familyFeatureCardPressed : null,
       ]}
@@ -429,15 +691,11 @@ function FamilyFeatureCard({
       <View
         style={[
           styles.familyFeatureIcon,
-          tone === 1
-            ? styles.orangeFeatureIcon
-            : tone === 2
-              ? styles.paleFeatureIcon
-              : null,
+          { backgroundColor: iconTones[tone % iconTones.length].backgroundColor },
         ]}
       >
         <Icon
-          color={tone === 1 ? colors.saffron : colors.royalBlue}
+          color={iconTones[tone % iconTones.length].color}
           size={21}
           strokeWidth={2.2}
         />
@@ -449,19 +707,32 @@ function FamilyFeatureCard({
   );
 }
 
-function MetricCard({ metric }: { metric: Metric }) {
+function MetricCard({
+  metric,
+  value,
+  isLive,
+  toneIndex,
+}: {
+  metric: Metric;
+  value?: number | string;
+  isLive: boolean;
+  toneIndex: number;
+}) {
   const Icon = metric.icon;
+  const tone = iconTones[toneIndex % iconTones.length];
 
   return (
-    <View style={styles.metricCard}>
+    <View style={[cardSurface, styles.metricCard]}>
       <View style={styles.metricTop}>
-        <Text style={styles.metricValue}>—</Text>
-        <View style={styles.metricIcon}>
-          <Icon color={colors.royalBlue} size={17} />
+        <Text style={styles.metricValue}>{isLive && value !== undefined ? value : '—'}</Text>
+        <View style={[styles.metricIcon, { backgroundColor: tone.backgroundColor }]}>
+          <Icon color={tone.color} size={17} />
         </View>
       </View>
       <Text style={styles.metricLabel}>{metric.label}</Text>
-      <Text style={styles.metricCaption}>After API connection</Text>
+      <Text style={styles.metricCaption}>
+        {isLive ? 'Live summary' : 'After API connection'}
+      </Text>
     </View>
   );
 }
@@ -481,10 +752,54 @@ function ShortcutCard({
       </View>
       <Text style={styles.shortcutLabel}>{shortcut.label}</Text>
       <Text style={styles.shortcutCaption}>
-        {shortcut.section ? 'Preview screen' : 'Available after sign-in'}
+        {shortcut.section || shortcut.resource || shortcut.route
+          ? 'Open module'
+          : 'Available after sign-in'}
       </Text>
     </>
   );
+
+  if (
+    role === 'teacher' &&
+    shortcut.resource
+  ) {
+    return (
+      <Pressable
+        accessibilityRole="button"
+        onPress={() =>
+          router.push({
+            pathname: '/school-directory/[resource]',
+            params: { resource: shortcut.resource },
+          })
+        }
+        style={({ pressed }) => [
+          cardSurface,
+          styles.shortcutCard,
+          pressed ? styles.shortcutCardPressed : null,
+        ]}
+      >
+        {content}
+      </Pressable>
+    );
+  }
+
+  if (role === 'teacher' && shortcut.route) {
+    return (
+      <Pressable
+        accessibilityRole="button"
+        onPress={() => {
+          if (shortcut.route) router.push(shortcut.route);
+        }}
+        style={({ pressed }) => [
+          cardSurface,
+          styles.shortcutCard,
+          pressed ? styles.shortcutCardPressed : null,
+        ]}
+      >
+        {content}
+      </Pressable>
+    );
+  }
 
   if (
     (role === 'parent' || role === 'student') &&
@@ -500,6 +815,7 @@ function ShortcutCard({
           })
         }
         style={({ pressed }) => [
+          cardSurface,
           styles.shortcutCard,
           pressed ? styles.shortcutCardPressed : null,
         ]}
@@ -509,10 +825,172 @@ function ShortcutCard({
     );
   }
 
-  return <View style={styles.shortcutCard}>{content}</View>;
+  return <View style={[cardSurface, styles.shortcutCard]}>{content}</View>;
 }
 
 const styles = StyleSheet.create({
+  adminSafeArea: {
+    flex: 1,
+    backgroundColor: colors.navy,
+  },
+  adminLayout: {
+    flex: 1,
+  },
+  adminHeader: {
+    minHeight: 112,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: spacing.lg,
+    paddingTop: spacing.sm,
+    paddingBottom: spacing.xl,
+    borderBottomLeftRadius: 24,
+    borderBottomRightRadius: 24,
+    backgroundColor: 'transparent',
+  },
+  adminGreeting: {
+    flex: 1,
+  },
+  adminGreetingText: {
+    color: colors.white,
+    fontSize: 14,
+    fontWeight: '500',
+    opacity: 0.9,
+  },
+  adminNameText: {
+    color: colors.white,
+    fontSize: 21,
+    lineHeight: 27,
+    fontWeight: '700',
+    marginTop: spacing.xs,
+  },
+  adminNotificationButton: {
+    width: 42,
+    height: 42,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderRadius: radii.pill,
+    backgroundColor: 'rgba(255,255,255,0.12)',
+  },
+  adminScrollContent: {
+    flexGrow: 1,
+    paddingHorizontal: spacing.lg,
+    paddingTop: spacing.lg,
+    paddingBottom: spacing.xl,
+  },
+  adminActionsCard: {
+    paddingHorizontal: spacing.md,
+    paddingTop: spacing.lg,
+    paddingBottom: spacing.md,
+  },
+  adminCardTitle: {
+    color: colors.textPrimary,
+    fontSize: 16,
+    lineHeight: 21,
+    fontWeight: '700',
+  },
+  adminActionsGrid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    justifyContent: 'space-between',
+    rowGap: spacing.md,
+    marginTop: spacing.md,
+  },
+  adminAction: {
+    width: '31.5%',
+    minHeight: 78,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: spacing.xs,
+  },
+  adminActionIcon: {
+    width: 46,
+    height: 46,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderRadius: radii.md,
+  },
+  adminActionLabel: {
+    color: colors.textPrimary,
+    fontSize: 11,
+    lineHeight: 15,
+    fontWeight: '600',
+    textAlign: 'center',
+    marginTop: spacing.xs,
+  },
+  adminOverviewHeading: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginTop: spacing.xl,
+    marginBottom: spacing.sm,
+    paddingHorizontal: spacing.xs,
+  },
+  adminLoadingText: {
+    color: colors.textSecondary,
+    fontSize: 11,
+  },
+  adminOverviewCard: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    gap: spacing.xs,
+    padding: spacing.sm,
+  },
+  adminOverviewMetric: {
+    flex: 1,
+    minWidth: 0,
+    minHeight: 104,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: spacing.xs,
+    paddingVertical: spacing.sm,
+    borderRadius: radii.md,
+    borderWidth: 1,
+    borderColor: '#E8EEF5',
+    backgroundColor: '#FBFCFE',
+  },
+  adminOverviewIcon: {
+    width: 34,
+    height: 34,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderRadius: radii.pill,
+    marginBottom: spacing.xs,
+  },
+  adminOverviewValue: {
+    maxWidth: '100%',
+    color: colors.navy,
+    fontSize: 18,
+    lineHeight: 23,
+    fontWeight: '800',
+    textAlign: 'center',
+  },
+  adminOverviewLabel: {
+    color: colors.textSecondary,
+    fontSize: 10,
+    lineHeight: 14,
+    fontWeight: '600',
+    textAlign: 'center',
+    marginTop: 2,
+  },
+  adminRetryButton: {
+    alignSelf: 'center',
+    minHeight: 40,
+    justifyContent: 'center',
+    paddingHorizontal: spacing.md,
+  },
+  adminRetryHint: {
+    color: colors.textSecondary,
+    fontSize: 11,
+    textAlign: 'center',
+    marginTop: spacing.sm,
+  },
+  adminSignOut: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    minHeight: 44,
+    marginTop: spacing.md,
+  },
   familySafeArea: {
     flex: 1,
     backgroundColor: colors.navy,
@@ -601,6 +1079,48 @@ const styles = StyleSheet.create({
     paddingTop: spacing.xl,
     paddingBottom: spacing.xl,
   },
+  familyMetricsGrid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    justifyContent: 'space-between',
+    rowGap: spacing.sm,
+    marginBottom: spacing.lg,
+  },
+  familyMetricCard: {
+    width: '48.5%',
+    minHeight: 72,
+    justifyContent: 'center',
+    paddingHorizontal: spacing.md,
+    borderRadius: radii.lg,
+  },
+  familyMetricValue: {
+    color: colors.navy,
+    fontSize: 20,
+    lineHeight: 24,
+    fontWeight: '800',
+  },
+  familyMetricLabel: {
+    color: colors.textSecondary,
+    fontSize: 11,
+    marginTop: spacing.xs,
+  },
+  familyStateCard: {
+    minHeight: 64,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: spacing.lg,
+    borderRadius: radii.lg,
+  },
+  familyStateTitle: {
+    color: colors.textPrimary,
+    fontSize: 12,
+    fontWeight: '700',
+  },
+  familyStateAction: {
+    color: colors.royalBlue,
+    fontSize: 11,
+    marginTop: spacing.xs,
+  },
   familySectionHeader: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -639,11 +1159,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     paddingHorizontal: spacing.xs,
     paddingVertical: spacing.md,
-    borderRadius: radii.md,
-    borderWidth: 1,
-    borderColor: colors.border,
-    backgroundColor: colors.white,
-    elevation: 1,
+    borderRadius: radii.lg,
   },
   familyFeatureCardPressed: {
     borderColor: colors.royalBlue,
@@ -658,12 +1174,6 @@ const styles = StyleSheet.create({
     backgroundColor: colors.blueTint,
     marginBottom: spacing.sm,
   },
-  orangeFeatureIcon: {
-    backgroundColor: colors.orangeTint,
-  },
-  paleFeatureIcon: {
-    backgroundColor: colors.mintTint,
-  },
   familyFeatureLabel: {
     color: colors.textPrimary,
     fontSize: 11,
@@ -675,10 +1185,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     paddingHorizontal: spacing.lg,
     paddingVertical: spacing.xl,
-    borderRadius: radii.md,
-    backgroundColor: colors.white,
-    borderWidth: 1,
-    borderColor: colors.border,
+    borderRadius: radii.lg,
   },
   familyEmptyIcon: {
     width: 46,
@@ -701,22 +1208,6 @@ const styles = StyleSheet.create({
     lineHeight: 18,
     textAlign: 'center',
     marginTop: spacing.sm,
-  },
-  familyEmptyNote: {
-    color: colors.royalBlue,
-    fontSize: 11,
-    fontWeight: '600',
-    textAlign: 'center',
-    marginTop: spacing.md,
-  },
-  otherDashboardsButton: {
-    alignItems: 'center',
-    paddingVertical: spacing.lg,
-  },
-  otherDashboardsText: {
-    color: colors.royalBlue,
-    fontSize: 13,
-    fontWeight: '700',
   },
   safeArea: {
     flex: 1,
@@ -748,18 +1239,6 @@ const styles = StyleSheet.create({
     fontSize: 16,
     fontWeight: '800',
     letterSpacing: 1.4,
-  },
-  previewBadge: {
-    paddingHorizontal: spacing.md,
-    paddingVertical: spacing.sm,
-    borderRadius: radii.pill,
-    backgroundColor: colors.orangeTint,
-  },
-  previewBadgeText: {
-    color: colors.navy,
-    fontSize: 10,
-    fontWeight: '800',
-    letterSpacing: 0.8,
   },
   hero: {
     overflow: 'hidden',
@@ -827,10 +1306,7 @@ const styles = StyleSheet.create({
     minHeight: 118,
     flexGrow: 1,
     padding: spacing.md,
-    borderRadius: radii.md,
-    backgroundColor: colors.white,
-    borderWidth: 1,
-    borderColor: colors.border,
+    borderRadius: radii.lg,
   },
   metricTop: {
     flexDirection: 'row',
@@ -890,10 +1366,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: spacing.lg,
     paddingVertical: spacing.xl,
     marginBottom: spacing.xxl,
-    borderRadius: radii.md,
-    backgroundColor: colors.white,
-    borderWidth: 1,
-    borderColor: colors.border,
+    borderRadius: radii.lg,
   },
   emptyIcon: {
     width: 48,
@@ -917,12 +1390,6 @@ const styles = StyleSheet.create({
     textAlign: 'center',
     marginTop: spacing.sm,
   },
-  dataNotice: {
-    color: colors.royalBlue,
-    fontSize: 11,
-    fontWeight: '600',
-    marginTop: spacing.md,
-  },
   shortcutsGrid: {
     flexDirection: 'row',
     flexWrap: 'wrap',
@@ -934,10 +1401,7 @@ const styles = StyleSheet.create({
     flexGrow: 1,
     minHeight: 112,
     padding: spacing.md,
-    borderRadius: radii.md,
-    backgroundColor: colors.white,
-    borderWidth: 1,
-    borderColor: colors.border,
+    borderRadius: radii.lg,
   },
   shortcutCardPressed: {
     borderColor: colors.royalBlue,
@@ -962,11 +1426,14 @@ const styles = StyleSheet.create({
     fontSize: 10,
     marginTop: spacing.xs,
   },
-  switchPreview: {
-    color: colors.royalBlue,
+  signOutButton: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    minHeight: 44,
+  },
+  signOutText: {
+    color: colors.error,
     fontSize: 13,
     fontWeight: '700',
-    textAlign: 'center',
-    paddingVertical: spacing.md,
   },
 });
