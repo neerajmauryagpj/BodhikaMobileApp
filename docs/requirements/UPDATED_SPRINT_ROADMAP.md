@@ -1,6 +1,6 @@
 # BODHIKA – Updated Development Roadmap (After Sprint 05)
 
-**Roadmap status:** Sprint 10 – HR Setup & Organization is authorized and in progress. This does not claim that Sprints 01–09 acceptance or Definition of Done has been met.
+**Roadmap status:** Sprint 13 – Learning Management is authorized and in progress by explicit user direction. Sprint 12 follow-up items remain unresolved; this does not claim Sprint 12 acceptance or Definition of Done.
 
 **Planning note:** Sprint durations are estimates only. Re-estimate after inspecting the existing Laravel application, database, permissions and mobile code. The existing Laravel backend remains the source of truth.
 
@@ -145,19 +145,23 @@ The module sequence is a delivery plan, not a claim that corresponding backend f
 
 ### Sprint 11 – HR Operations
 
-**Backend:** Inspect leave policies, balances, approval hierarchy, payroll periods, salary components, payslip visibility and sensitive-data permissions.
+**Backend:** Existing leave types, leave requests, salary structures and payroll records are reused. APIs enforce `leave.*`, `payroll.*` and `payslip.*`; leave overlap/balance rules and relationship ownership are server-authoritative.
 
-**Mobile:** add request, leave type , add, edit and delete where the authenticated account has permission; Leave request list, request details, submit/cancel actions where allowed, approval queue for authorized approvers, payroll summary and payslip views for permitted users.
+**Mobile:** Leave type and leave request management, submit/cancel/approve/reject actions, salary structure configuration and payroll generation/paid actions follow API capabilities.
 
 **Acceptance:** Leave balances and approval status are backend-authoritative; payroll data is restricted to explicitly authorized users; no salary or payroll calculation is duplicated in the app.
 
 ### Sprint 12 – Finance Management
 
-**Backend:** Reuse fee categories, fee structures, installments, discounts, concessions, fines, dues, payment gateway and receipt logic. Verify payment initiation and server-side verification.
+**Existing backend boundary:** The current schema supports fee categories, class/year fee structures and fee payment records with amount due/paid, discount, fine, method, status and a generated receipt number. No installment plan, payment-transaction ledger, payment gateway/webhook, wallet, waiver or accounting ledger schema was found. Do not represent these as implemented or collect client-declared online payment success.
 
-**Mobile:** Fee category/structure views where appropriate, student fee summary, dues, payment history, payment initiation where enabled and receipts.
+**Backend:** Provide school-scoped, permission-checked category/structure CRUD; finance staff lists and receipt details; fee-class/student pick lists; payment recording that derives the due amount from an active same-school structure matching the student's class; and linked student/parent ledgers. Reuse the existing receipt generation hook. Only `fees.collect` users may record a payment; parent/student reads are limited to linked profiles. Staff-entered payment methods are records of payments received by the school, not online checkout.
 
-**Acceptance:** Client cannot declare payment success; duplicate attempts are safely handled; fee rules and receipt numbers remain authoritative in Laravel; financial access is permission-checked.
+**Mobile:** Finance tabs for fee payments, structures and categories with server-authorized create/collection actions; parent/student fee summaries and payment history; searchable student, class/category/structure selectors; native date/month pickers; loading, empty and API-error states.
+
+**Known limitations pending product/schema approval:** The current payment row cannot represent multiple individual installments or provide an idempotency key for safe retries. No online checkout/webhook or receipt PDF endpoint exists. Do not claim those behaviors; an idempotent multi-installment workflow requires an approved persistence design before implementation.
+
+**Acceptance:** Tenant isolation, ownership, permissions, server-derived amount/status and receipt access pass focused tests; existing web collection/receipt workflows pass regression checks; mobile role/device flows are verified; payment retry/installment and gateway scope receives explicit product approval.
 
 ### Sprint 13 – Learning Management
 
@@ -165,7 +169,9 @@ The module sequence is a delivery plan, not a claim that corresponding backend f
 
 **Mobile:** Homework list/details and teacher create/edit workflows where permitted; lesson plan list/details; syllabus by class/subject with progress or status only if supported by the backend.
 
-**Acceptance:** Content is visible only to the intended class/section/audience; attachment uploads are validated; teacher write access is assignment-scoped.
+**Acceptance:** Content is visible only to the intended class/section/audience; attachment uploads are validated; teacher write access is assignment-scoped. Homework attachments and syllabus PDFs are stored on the private disk and exposed only through short-lived signed URLs. Because the existing schema has no section field, teacher writes to class-wide content require timetable coverage for every section. Focused API tests cover tenant isolation, assignment ownership, linked-family visibility, lesson-plan review, syllabus progress and file handling.
+
+**Implementation status:** Staff and family mobile flows are connected to the school-scoped APIs, and the complete Laravel regression suite passes. Physical-device file/opening QA remains before Sprint 13 can be marked complete.
 
 ### Sprint 14 – Online Classes
 
@@ -240,10 +246,9 @@ The backend must enforce all access rules. Hiding a button or screen in React Na
 ## 7. Execution control
 
 1. Confirm prior sprint completion from evidence; do not infer it from this plan.
-2. The current authorized scope is **Sprint 10 – HR Setup & Organization**, at the user's explicit direction.
-3. Work only on Sprint 10 until its acceptance criteria and Definition of Done are demonstrated.
-4. Present the Sprint 10 report, changed files, API inventory, tests, screenshots and known issues.
-5. Wait for explicit product-owner approval before starting Sprint 11.
-6. Never run destructive database commands such as `migrate:fresh`, drop or truncate on the existing project/database.
-7. Do not invent endpoints, database columns, relationships, payment providers or business rules. Verify the Laravel implementation first.
-8. Do not break existing web workflows; test affected web functionality after backend changes.
+2. Sprint 12 remains open with documented follow-up items; the explicit instruction to proceed authorizes Sprint 13 without implying Sprint 12 acceptance.
+3. The current authorized scope is **Sprint 13 – Learning Management**.
+4. Present the Sprint 13 report, changed files, API inventory, tests, device-QA status and known limitations.
+5. Never run destructive database commands such as `migrate:fresh`, drop or truncate on the existing project/database.
+6. Do not invent endpoints, database columns, relationships, providers or business rules. Verify the Laravel implementation first.
+7. Do not break existing web workflows; test affected web functionality after backend changes.

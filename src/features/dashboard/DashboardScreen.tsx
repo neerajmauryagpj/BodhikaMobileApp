@@ -7,13 +7,11 @@ import {
   ChartNoAxesCombined,
   CheckCheck,
   ClipboardCheck,
-  Ellipsis,
   FileClock,
   GraduationCap,
   IndianRupee,
   ListChecks,
   Megaphone,
-  Settings,
   UserRound,
   UsersRound,
   WalletCards,
@@ -25,6 +23,7 @@ import {
   StyleSheet,
   Text,
   View,
+  useWindowDimensions,
 } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -40,6 +39,7 @@ import { useQuery } from '@tanstack/react-query';
 import { dashboardApi, type DashboardSummary } from '@/core/api/dashboard-api';
 import { cardSurface, iconTones } from '@/design-system/card-style';
 import { AdminTabBar } from '@/features/admin/AdminTabBar';
+import { AdminDashboardCharts } from '@/features/dashboard/AdminDashboardCharts';
 
 type DashboardRole = Exclude<MobileRole, 'principal'>;
 
@@ -53,7 +53,7 @@ interface Shortcut {
   icon: typeof UsersRound;
   section?: PortalSection;
   resource?: 'students' | 'staff';
-  route?: '/school-attendance' | '/timetable' | '/exams';
+  route?: '/school-attendance' | '/timetable' | '/exams' | '/learning';
 }
 
 interface DashboardContent {
@@ -145,7 +145,7 @@ const dashboardContent: Record<DashboardRole, DashboardContent> = {
     shortcuts: [
       { label: 'Students', icon: UsersRound, resource: 'students' },
       { label: 'Mark attendance', icon: ClipboardCheck, route: '/school-attendance' },
-      { label: 'Homework', icon: BookOpen },
+      { label: 'Homework', icon: BookOpen, route: '/learning' },
       { label: 'Enter marks', icon: ChartNoAxesCombined, route: '/exams' },
       { label: 'Timetable', icon: CalendarDays, route: '/timetable' },
     ],
@@ -155,10 +155,12 @@ const dashboardContent: Record<DashboardRole, DashboardContent> = {
     greeting: 'Your school at a glance',
     description: 'A clear view of your school operations.',
     metrics: [
-      { label: 'Students', icon: GraduationCap },
-      { label: 'Teachers', icon: UsersRound },
-      { label: 'Classes', icon: CalendarDays },
-      { label: 'Fees Dues', icon: WalletCards },
+      { label: 'Total Students', icon: GraduationCap },
+      { label: 'Active Staff', icon: UsersRound },
+      { label: 'Today Attendance', icon: ClipboardCheck },
+      { label: 'This Month Fees', icon: IndianRupee },
+      { label: 'Outstanding Fees', icon: WalletCards },
+      { label: 'Homework Pending', icon: BookOpen },
     ],
     sectionTitle: 'School overview',
     sectionDescription: 'Key updates from your school',
@@ -175,17 +177,14 @@ const dashboardContent: Record<DashboardRole, DashboardContent> = {
   },
 };
 
-const adminActions = [
-  { label: 'Students', icon: GraduationCap, route: null },
-  { label: 'Teachers', icon: UsersRound, route: null },
-  { label: 'Classes', icon: CalendarDays, route: null },
-  { label: 'Attendance', icon: ClipboardCheck, route: '/school-attendance' },
-  { label: 'Fees', icon: WalletCards, route: null },
-  { label: 'Reports', icon: ChartNoAxesCombined, route: null },
-  { label: 'Notices', icon: Megaphone, route: null },
-  { label: 'Settings', icon: Settings, route: null },
-  { label: 'More', icon: Ellipsis, route: null },
-] as const;
+const adminMetricTones = [
+  { backgroundColor: '#5D5BFF', color: colors.white },
+  { backgroundColor: '#914DFF', color: colors.white },
+  { backgroundColor: '#00C853', color: colors.white },
+  { backgroundColor: '#2F80ED', color: colors.white },
+  { backgroundColor: '#FF6D00', color: colors.white },
+  { backgroundColor: '#F5B400', color: colors.white },
+];
 
 interface DashboardScreenProps {
   role: DashboardRole;
@@ -209,6 +208,20 @@ function getDisplayName(
   if (role === 'parent') return 'Parent';
   if (role === 'student') return 'Student';
   return 'Teacher';
+}
+
+function formatAdminMetricValue(
+  label: string,
+  value: number | string | undefined,
+) {
+  if (value === undefined) return '—';
+  if (label.endsWith('Fees')) {
+    const amount = Number(value);
+    return Number.isFinite(amount)
+      ? `₹${amount.toLocaleString('en-IN', { maximumFractionDigits: 0 })}`
+      : String(value);
+  }
+  return String(value);
 }
 
 async function signOut() {
@@ -385,8 +398,11 @@ function AdminDashboardScreen({
   isLoading: boolean;
   onRetry: () => void;
 }) {
+  const { width } = useWindowDimensions();
+  const isWideScreen = width >= 820;
+
   return (
-    <SafeAreaView style={styles.adminSafeArea}>
+    <SafeAreaView edges={['top', 'left', 'right']} style={styles.adminSafeArea}>
       <StatusBar style="light" />
       <View style={styles.adminLayout}>
         <LinearGradient
@@ -416,71 +432,49 @@ function AdminDashboardScreen({
           contentContainerStyle={styles.adminScrollContent}
           showsVerticalScrollIndicator={false}
         >
-          <View style={[cardSurface, styles.adminActionsCard]}>
-            <Text style={styles.adminCardTitle}>Main Actions</Text>
-            <View style={styles.adminActionsGrid}>
-              {adminActions.map(({ label, icon: Icon, route }, index) => {
-                const tone = iconTones[index % iconTones.length];
-
-                return (
-                  <Pressable
-                    key={label}
-                    accessibilityRole={route || label === 'More' ? 'button' : undefined}
-                    disabled={!route && label !== 'More'}
-                    onPress={() =>
-                      route ? router.push(route) : router.push('/admin-modules')
-                    }
-                    style={styles.adminAction}
-                  >
-                    <View
-                      style={[
-                        styles.adminActionIcon,
-                        { backgroundColor: tone.backgroundColor },
-                      ]}
-                    >
-                      <Icon color={tone.color} size={22} strokeWidth={2.2} />
-                    </View>
-                    <Text style={styles.adminActionLabel}>{label}</Text>
-                  </Pressable>
-                );
-              })}
-            </View>
-          </View>
-
-          <View style={styles.adminOverviewHeading}>
-            <Text style={styles.adminCardTitle}>School Overview</Text>
-            {isLoading ? (
-              <Text style={styles.adminLoadingText}>Updating</Text>
-            ) : null}
-          </View>
-          <View style={[cardSurface, styles.adminOverviewCard]}>
+          <View
+            style={[
+              styles.adminOverviewGrid,
+              isWideScreen && styles.adminOverviewGridWide,
+            ]}
+          >
             {dashboardContent['school-admin'].metrics.map((metric, index) => {
-              const tone = iconTones[index];
-              const value = summary?.metrics[index]?.value;
+              const tone = adminMetricTones[index];
+              const value = summary?.metrics.find((item) => item.label === metric.label)?.value;
               const Icon = metric.icon;
 
               return (
-                <View key={metric.label} style={styles.adminOverviewMetric}>
+                <View
+                  key={metric.label}
+                  style={[
+                    cardSurface,
+                    styles.adminOverviewMetric,
+                    isWideScreen && styles.adminOverviewMetricWide,
+                  ]}
+                >
+                  <View style={styles.adminOverviewMetricContent}>
+                    <Text style={styles.adminOverviewLabel}>{metric.label}</Text>
+                    <Text
+                      numberOfLines={1}
+                      adjustsFontSizeToFit
+                      style={styles.adminOverviewValue}
+                    >
+                      {formatAdminMetricValue(metric.label, value)}
+                    </Text>
+                  </View>
                   <View
                     style={[
                       styles.adminOverviewIcon,
                       { backgroundColor: tone.backgroundColor },
                     ]}
                   >
-                    <Icon color={tone.color} size={18} />
+                    <Icon color={tone.color} size={19} />
                   </View>
-                  <Text
-                    numberOfLines={1}
-                    adjustsFontSizeToFit
-                    style={styles.adminOverviewValue}
-                  >
-                    {value === undefined ? '—' : value}
-                  </Text>
-                  <Text style={styles.adminOverviewLabel}>{metric.label}</Text>
                 </View>
               );
             })}
           </View>
+          <AdminDashboardCharts charts={summary?.charts} isLoading={isLoading} />
           {!summary && !isLoading ? (
             <Pressable
               accessibilityRole="button"
@@ -878,100 +872,53 @@ const styles = StyleSheet.create({
     paddingTop: spacing.lg,
     paddingBottom: spacing.xl,
   },
-  adminActionsCard: {
-    paddingHorizontal: spacing.md,
-    paddingTop: spacing.lg,
-    paddingBottom: spacing.md,
-  },
-  adminCardTitle: {
-    color: colors.textPrimary,
-    fontSize: 16,
-    lineHeight: 21,
-    fontWeight: '700',
-  },
-  adminActionsGrid: {
+  adminOverviewGrid: {
     flexDirection: 'row',
     flexWrap: 'wrap',
     justifyContent: 'space-between',
+    rowGap: spacing.sm,
+  },
+  adminOverviewGridWide: {
     rowGap: spacing.md,
-    marginTop: spacing.md,
-  },
-  adminAction: {
-    width: '31.5%',
-    minHeight: 78,
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingHorizontal: spacing.xs,
-  },
-  adminActionIcon: {
-    width: 46,
-    height: 46,
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderRadius: radii.md,
-  },
-  adminActionLabel: {
-    color: colors.textPrimary,
-    fontSize: 11,
-    lineHeight: 15,
-    fontWeight: '600',
-    textAlign: 'center',
-    marginTop: spacing.xs,
-  },
-  adminOverviewHeading: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    marginTop: spacing.xl,
-    marginBottom: spacing.sm,
-    paddingHorizontal: spacing.xs,
-  },
-  adminLoadingText: {
-    color: colors.textSecondary,
-    fontSize: 11,
-  },
-  adminOverviewCard: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    gap: spacing.xs,
-    padding: spacing.sm,
   },
   adminOverviewMetric: {
+    width: '48.5%',
+    minWidth: 0,
+    minHeight: 96,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.md,
+  },
+  adminOverviewMetricWide: {
+    width: '24%',
+  },
+  adminOverviewMetricContent: {
     flex: 1,
     minWidth: 0,
-    minHeight: 104,
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingHorizontal: spacing.xs,
-    paddingVertical: spacing.sm,
-    borderRadius: radii.md,
-    borderWidth: 1,
-    borderColor: '#E8EEF5',
-    backgroundColor: '#FBFCFE',
+    paddingRight: spacing.xs,
   },
   adminOverviewIcon: {
-    width: 34,
-    height: 34,
+    width: 42,
+    height: 42,
     alignItems: 'center',
     justifyContent: 'center',
-    borderRadius: radii.pill,
-    marginBottom: spacing.xs,
+    borderRadius: radii.md,
   },
   adminOverviewValue: {
     maxWidth: '100%',
     color: colors.navy,
-    fontSize: 18,
-    lineHeight: 23,
+    fontSize: 20,
+    lineHeight: 25,
     fontWeight: '800',
-    textAlign: 'center',
+    marginTop: spacing.xs,
   },
   adminOverviewLabel: {
     color: colors.textSecondary,
-    fontSize: 10,
-    lineHeight: 14,
+    fontSize: 11,
+    lineHeight: 15,
     fontWeight: '600',
-    textAlign: 'center',
-    marginTop: 2,
   },
   adminRetryButton: {
     alignSelf: 'center',

@@ -1,6 +1,7 @@
 import { createApiClient } from '@/core/api/client';
 
-export type AttendanceStatus = 'present' | 'absent' | 'late' | 'half_day';
+export type AttendanceStatus = 'present' | 'absent' | 'late' | 'half_day' | 'leave';
+export type StaffAttendanceStatus = Exclude<AttendanceStatus, 'leave'>;
 export type AttendanceCalendarStatus = AttendanceStatus | 'holiday';
 
 export interface TimetablePeriod {
@@ -127,7 +128,7 @@ export interface StaffAttendanceRecord {
   department: { id: number; name: string } | null;
   designation: string | null;
   attendance: {
-    status: AttendanceStatus;
+    status: StaffAttendanceStatus;
     remarks: string | null;
   } | null;
 }
@@ -154,6 +155,7 @@ export interface AttendanceMonth {
   absent: number;
   late: number;
   half_day: number;
+  leave: number;
   percentage: number;
   calendar: AttendanceCalendarEntry[];
 }
@@ -206,7 +208,7 @@ export interface StaffAttendanceWriteData {
   date: string;
   records: Array<{
     staff_id: number;
-    status: AttendanceStatus;
+    status: StaffAttendanceStatus;
     remarks: string | null;
   }>;
 }

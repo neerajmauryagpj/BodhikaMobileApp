@@ -1,9 +1,9 @@
 # BODHIKA Mobile API Inventory
 
-**Sprint:** 01 baseline, with later updates through Sprint 10
+**Sprint:** 01 baseline, with implementation inventory updated through Sprint 13
 **Status:** Historical audit plus current implementation inventory
 
-The original counts and proposed-endpoint tables below describe the Sprint 01 audit. They are not a current route count or implementation status. Sprint 08–10 API changes are recorded in the current inventory section below and their sprint-specific gap analyses.
+The original counts and proposed-endpoint tables below describe the Sprint 01 audit. They are not a current route count or implementation status. Sprint 08–13 API changes are recorded in the current inventory section below and their sprint-specific gap analyses.
 
 ## Summary
 
@@ -17,12 +17,13 @@ The original counts and proposed-endpoint tables below describe the Sprint 01 au
 | Existing teacher role routes | No dedicated teacher portal routes |
 | Existing mobile auth | Not implemented |
 
-## Current mobile API implementation (through Sprint 10)
+## Current mobile API implementation (through Sprint 13)
 
 All listed endpoints require Sanctum bearer authentication. School-level endpoints also use the existing school-role middleware and derive the school from the authenticated user.
 
 | Method | Endpoint | Access |
 |---|---|---|
+| GET | `/api/v1/dashboard` | Authenticated school roles; admin response includes six live metrics and student attendance, fee comparison, class distribution, staff attendance, admission conversion and homework completion charts |
 | GET | `/api/v1/school/exams` | `exams.view`; teachers see classes assigned through their timetable |
 | GET | `/api/v1/school/exams/{examId}` | `exams.view`; teacher details are limited to assigned exams and subjects |
 | POST | `/api/v1/school/exams` | `exams.create`; class must belong to the authenticated school |
@@ -42,6 +43,60 @@ All listed endpoints require Sanctum bearer authentication. School-level endpoin
 | GET | `/api/v1/school/designations/{designationId}` | `staff.view`; same-school designation detail |
 | PUT | `/api/v1/school/designations/{designationId}` | `staff.edit`; validates department ownership and updates same-school designation |
 | DELETE | `/api/v1/school/designations/{designationId}` | `staff.delete`; soft-deletes only when no staff depend on it |
+| GET | `/api/v1/school/leave-types` | `leave.view`; paginated searchable active/inactive leave types |
+| POST | `/api/v1/school/leave-types` | `leave.approve`; create a same-school leave type |
+| PUT | `/api/v1/school/leave-types/{leaveTypeId}` | `leave.approve`; update a same-school leave type |
+| DELETE | `/api/v1/school/leave-types/{leaveTypeId}` | `leave.approve`; delete only when no leave requests reference it |
+| GET | `/api/v1/school/leaves` | `leave.view`; same-school requests with owner scoping, filters and pagination |
+| POST | `/api/v1/school/leaves` | `leave.apply`; validate ownership, active staff, overlap and annual balance |
+| PUT | `/api/v1/school/leaves/{leaveId}/approve` | `leave.approve`; approve/reject with server-authoritative balance validation |
+| DELETE | `/api/v1/school/leaves/{leaveId}` | `leave.apply`; pending owner/administrator cancellation via soft delete |
+| GET | `/api/v1/school/salary-structures` | `payroll.view`; active same-school staff and salary structures |
+| PUT | `/api/v1/school/salary-structures/{staffId}` | `payroll.generate`; server-save salary components |
+| GET | `/api/v1/school/payroll` | `payroll.view`; same-school monthly payroll records and aggregate stats |
+| GET | `/api/v1/school/payroll/{payrollId}` | `payroll.view`; same-school payroll/payslip detail |
+| POST | `/api/v1/school/payroll/generate` | `payroll.generate`; reuse existing backend salary/attendance calculation rules |
+| PUT | `/api/v1/school/payroll/{payrollId}/paid` | `payroll.generate`; mark a same-school payroll record paid |
+
+### Sprint 12 — Finance Management
+
+| Method | Endpoint | Access |
+|---|---|---|
+| GET | `/api/v1/school/fees/classes` | `fees.structure`; same-school class options for fee setup |
+| GET | `/api/v1/school/fees/students` | `fees.collect`; safe student options, searchable by name/admission number |
+| GET | `/api/v1/school/fees/categories` | `fees.view`; paginated same-school categories with structure counts |
+| POST/PUT/DELETE | `/api/v1/school/fees/categories[/{categoryId}]` | `fees.structure`; same-school category CRUD; deletion blocked while fee structures reference it |
+| GET | `/api/v1/school/fees/structures` | `fees.view`; paginated same-school structures with class/category filters |
+| POST/PUT/DELETE | `/api/v1/school/fees/structures[/{structureId}]` | `fees.structure`; same-school structure CRUD; deletion blocked while payment rows reference it |
+| GET | `/api/v1/school/fees/payments` | `fees.view`; paginated same-school payments and aggregate collection/outstanding stats |
+| GET | `/api/v1/school/fees/payments/{paymentId}` | `fees.view`; same-school receipt details |
+| POST | `/api/v1/school/fees/payments` | `fees.collect`; records staff-received payment, derives due from active same-class fee structure, computes status and uses the existing receipt hook; throttled |
+| GET | `/api/v1/student/fees` | Student role; only the authenticated student's school-linked fee ledger |
+| GET | `/api/v1/parent/fees` | Parent role; only fee ledgers for students linked to the authenticated guardian |
+
+The Sprint 12 API does not provide checkout, gateway/webhook confirmation, receipt PDF generation or an installment transaction ledger; these are not represented in the existing schema. The mobile UI records staff-received methods only and does not declare online payment success. See [SPRINT_12_API_GAP_ANALYSIS.md](SPRINT_12_API_GAP_ANALYSIS.md).
+
+### Sprint 13 — Learning Management
+
+| Method | Endpoint | Access |
+|---|---|---|
+| GET | `/api/v1/school/learning/options` | Any school user with a learning view permission; teacher class/subject options include only pairs assigned across the entire class |
+| GET | `/api/v1/school/homework` | `homework.view`; school-scoped, teacher-owned and timetable-assignment scoped for teachers |
+| GET | `/api/v1/school/homework/{homeworkId}` | `homework.view`; same-school and teacher ownership/assignment checks |
+| POST/PUT | `/api/v1/school/homework[/{homeworkId}]` | `homework.create`; validates same-school class/subject/active teacher; optional private attachment (PDF, Word or image, max 10 MB) |
+| GET | `/api/v1/school/lesson-plans` | `lessons.view`; teachers see their own plans for fully assigned class/subject pairs |
+| GET | `/api/v1/school/lesson-plans/{lessonPlanId}` | `lessons.view`; teacher ownership and timetable assignment enforced |
+| POST/PUT | `/api/v1/school/lesson-plans[/{lessonPlanId}]` | `lessons.create`; teacher identity is derived from the active staff account; plans can be saved as draft or submitted |
+| PUT | `/api/v1/school/lesson-plans/{lessonPlanId}/review` | `lessons.approve`; only submitted plans can be approved/rejected; reviewer and timestamp are server-set |
+| GET | `/api/v1/school/syllabi` | `syllabus.view`; school-scoped; teacher results are limited to assigned class/subject pairs |
+| GET | `/api/v1/school/syllabi/{syllabusId}` | `syllabus.view`; same-school; teacher assignment checked |
+| POST/PUT | `/api/v1/school/syllabi[/{syllabusId}]` | `syllabus.manage`; validates class/subject ownership, stores optional private PDF (max 10 MB), and calculates progress on the server |
+| GET | `/api/v1/student/learning` | Student role; only the authenticated student's active class homework, approved lesson plans and class syllabi |
+| GET | `/api/v1/parent/learning` | Parent role; only linked children in the authenticated school; only active homework and approved lesson plans |
+| GET | `/api/v1/files/homework/{homeworkId}` | Short-lived signed URL returned only to an authorized learning-record viewer; private file is streamed without exposing its storage path |
+| GET | `/api/v1/files/syllabi/{syllabusId}` | Short-lived signed URL returned only to an authorized syllabus viewer; private file is streamed without exposing its storage path |
+
+Learning API permissions are enforced server-side. The existing schema has no section column for homework, lesson plans or syllabi; class-wide teacher writes are therefore allowed only when the teacher's timetable covers every section (or the class has no sections and the assignment is class-wide). Student/parent reads are class-wide within the linked student's authenticated school and class. Mobile homework submission/review workflows and record deletion are not part of this sprint's implemented scope. See [SPRINT_13_API_GAP_ANALYSIS.md](SPRINT_13_API_GAP_ANALYSIS.md).
 
 The HR organization contract, permission mapping, schema limits and verification status are described in [SPRINT_10_API_GAP_ANALYSIS.md](SPRINT_10_API_GAP_ANALYSIS.md). The exam contract, publication filtering, assignment rules and schema limitations are described in [SPRINT_09_API_GAP_ANALYSIS.md](SPRINT_09_API_GAP_ANALYSIS.md). Sprint 08's current endpoints are documented in [SPRINT_08_API_GAP_ANALYSIS.md](SPRINT_08_API_GAP_ANALYSIS.md).
 

@@ -5,9 +5,53 @@ export interface DashboardMetric {
   value: number | string;
 }
 
+export interface DashboardFeeComparisonPoint {
+  label: string;
+  collection: number;
+  outstanding: number;
+}
+
+export interface DashboardClassDistributionPoint {
+  label: string;
+  count: number;
+}
+
+export interface DashboardStaffAttendancePoint {
+  label: string;
+  present: number;
+  absent: number;
+  late: number;
+}
+
+export interface DashboardAdmissionPoint {
+  label: string;
+  inquiries: number;
+  admitted: number;
+}
+
+export interface DashboardCharts {
+  student_attendance: {
+    present: number;
+    absent: number;
+    late: number;
+    leave: number;
+  };
+  fee_comparison: DashboardFeeComparisonPoint[];
+  class_distribution: DashboardClassDistributionPoint[];
+  staff_attendance: DashboardStaffAttendancePoint[];
+  admission_analytics: DashboardAdmissionPoint[];
+  homework_completion: {
+    assigned: number;
+    submitted: number;
+    pending: number;
+    overdue: number;
+  };
+}
+
 export interface DashboardSummary {
   role: 'parent' | 'student' | 'teacher' | 'school-admin';
   metrics: DashboardMetric[];
+  charts?: DashboardCharts;
   linked?: boolean;
   assigned?: boolean;
   children?: Array<{

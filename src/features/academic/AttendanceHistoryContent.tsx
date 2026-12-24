@@ -18,6 +18,7 @@ const statusColors: Record<AttendanceStatus | 'holiday', { background: string; f
   absent: { background: '#FDECEC', foreground: '#C73C3C' },
   late: { background: '#FFF4DF', foreground: '#A96800' },
   half_day: { background: '#EAF0FF', foreground: '#3559B7' },
+  leave: { background: '#F3E8FF', foreground: '#7E22CE' },
   holiday: { background: '#F0F2F5', foreground: '#677386' },
 };
 
@@ -26,6 +27,7 @@ const statusLabels: Record<AttendanceStatus | 'holiday', string> = {
   absent: 'Absent',
   late: 'Late',
   half_day: 'Half day',
+  leave: 'Leave',
   holiday: 'Holiday',
 };
 type AttendanceHistoryData = ParentAttendanceData | StudentAttendanceData;
@@ -163,7 +165,7 @@ function AttendanceMonths({ months }: { months: AttendanceMonth[] }) {
         <AttendanceMonthCard key={month.month} month={month} />
       ))}
       <View style={styles.legend}>
-        {(['present', 'absent', 'late', 'half_day', 'holiday'] as const).map((status) => (
+        {(['present', 'absent', 'late', 'half_day', 'leave', 'holiday'] as const).map((status) => (
           <View key={status} style={styles.legendItem}>
             <View
               style={[
@@ -200,7 +202,7 @@ function AttendanceMonthCard({ month }: { month: AttendanceMonth }) {
           <View>
             <Text style={styles.monthTitle}>{month.label}</Text>
             <Text style={styles.monthSummary}>
-              {month.present} present · {month.absent} absent · {month.late} late
+              {month.present} present · {month.absent} absent · {month.late} late · {month.leave} leave
             </Text>
           </View>
         </View>

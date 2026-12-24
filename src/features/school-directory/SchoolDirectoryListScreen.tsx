@@ -148,6 +148,7 @@ function SchoolDirectoryList({ resource }: { resource: SchoolDirectoryResource }
         horizontal
         contentContainerStyle={styles.statusList}
         showsHorizontalScrollIndicator={false}
+        style={styles.statusFilter}
       >
         {statuses.map((option) => (
           <Pressable
@@ -394,10 +395,17 @@ const styles = StyleSheet.create({
     fontSize: 14,
   },
   statusList: {
+    alignItems: 'center',
     gap: spacing.xs,
   },
+  statusFilter: {
+    height: 40,
+    flexGrow: 0,
+    flexShrink: 0,
+  },
   statusChip: {
-    minHeight: 34,
+    height: 34,
+    alignItems: 'center',
     justifyContent: 'center',
     paddingHorizontal: spacing.md,
     borderWidth: 1,

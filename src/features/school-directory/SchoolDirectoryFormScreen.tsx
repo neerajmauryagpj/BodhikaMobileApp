@@ -343,12 +343,14 @@ function SchoolDirectoryForm({
         <AppButton
           label="Cancel"
           onPress={() => router.back()}
+          style={styles.actionButton}
           variant="secondary"
           disabled={save.isPending}
         />
         <AppButton
           label={save.isPending ? 'Saving…' : 'Save'}
           onPress={submit}
+          style={styles.actionButton}
           disabled={save.isPending}
         />
       </View>
@@ -1064,6 +1066,9 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     justifyContent: 'flex-end',
     gap: spacing.sm,
+  },
+  actionButton: {
+    flex: 1,
   },
   stateCard: {
     minHeight: 150,

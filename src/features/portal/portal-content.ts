@@ -96,15 +96,15 @@ const parentSections: Record<PortalSection, PortalSectionContent> = {
     metrics: ['Day', 'Subject', 'Time'],
   },
   homework: {
-    label: 'Homework',
+    label: 'Learning',
     icon: BookOpen,
-    description: 'Keep track of assigned work and due dates.',
-    emptyTitle: 'Homework will appear here',
+    description: 'Follow homework, approved lesson plans and syllabus progress.',
+    emptyTitle: 'Learning records will appear here',
     emptyDescription:
-      'Assignments and due dates for linked students will appear after sign-in.',
-    dataTitle: 'Assignments',
-    dataDescription: 'Homework assigned to the selected student',
-    metrics: ['Subject', 'Due date', 'Status'],
+      'Class assignments, lesson plans and syllabus progress will appear for linked students.',
+    dataTitle: 'Learning records',
+    dataDescription: 'Homework, lesson plans and syllabus from the school',
+    metrics: ['Homework', 'Lesson plans', 'Syllabus progress'],
   },
   results: {
     label: 'Results',
@@ -171,9 +171,9 @@ const studentSections: Record<PortalSection, PortalSectionContent> = {
   },
   homework: {
     ...parentSections.homework,
-    description: 'Keep track of your assignments and due dates.',
+    description: 'Follow your homework, lesson plans and syllabus progress.',
     emptyDescription:
-      'Your assignments and due dates will load from your student account.',
+      'Your class assignments, approved lesson plans and syllabus progress will load from your student account.',
   },
   results: {
     ...parentSections.results,

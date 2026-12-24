@@ -13,20 +13,20 @@ import { StatusBar } from 'expo-status-bar';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { AlertCircle, Check, ChevronLeft, UsersRound } from 'lucide-react-native';
-import { academicApi, type AttendanceStatus } from '@/core/api/academic-api';
+import { academicApi, type StaffAttendanceStatus } from '@/core/api/academic-api';
 import { AppButton } from '@/design-system/components/AppButton';
 import { DatePickerField } from '@/design-system/components/DatePickerField';
 import { cardSurface } from '@/design-system/card-style';
 import { colors, radii, spacing } from '@/design-system/tokens';
 import { AcademicSelectField } from '@/features/academic/AcademicSelectField';
-import { attendanceStatuses } from '@/features/academic/attendance-statuses';
+import { staffAttendanceStatuses } from '@/features/academic/attendance-statuses';
 import { AdminTabBar } from '@/features/admin/AdminTabBar';
 import { schoolSetupErrorMessage } from '@/features/school-setup/school-setup-error';
 import { useAuthStore } from '@/stores/auth-store';
 import type { MobileRole } from '@/types/auth';
 
 type AttendanceDraft = {
-  status: AttendanceStatus;
+  status: StaffAttendanceStatus;
   remarks: string;
 };
 
@@ -247,7 +247,7 @@ export function StaffAttendanceScreen() {
               <View style={[cardSurface, styles.quickMarkCard]}>
                 <Text style={styles.quickMarkTitle}>Mark everyone as</Text>
                 <View style={styles.statusOptions}>
-                  {attendanceStatuses.map((status) => (
+                  {staffAttendanceStatuses.map((status) => (
                     <Pressable
                       accessibilityRole="button"
                       key={status.value}
@@ -278,7 +278,7 @@ export function StaffAttendanceScreen() {
             <View style={styles.staffList}>
               {staff.map((member) => {
                 const draft = drafts[member.id] ?? {
-                  status: 'present' as AttendanceStatus,
+                  status: 'present' as StaffAttendanceStatus,
                   remarks: '',
                 };
 
@@ -304,7 +304,7 @@ export function StaffAttendanceScreen() {
                       </View>
                     </View>
                     <View style={styles.staffStatuses}>
-                      {attendanceStatuses.map((status) => {
+                      {staffAttendanceStatuses.map((status) => {
                         const selected = draft.status === status.value;
                         return (
                           <Pressable

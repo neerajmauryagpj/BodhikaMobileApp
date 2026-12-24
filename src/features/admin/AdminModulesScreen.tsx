@@ -67,19 +67,33 @@ const academicModules = [
 ] as const;
 
 const hrSetupModules = [
-  { resource: 'departments', label: 'Departments', icon: Building2 },
-  { resource: 'designations', label: 'Designations', icon: BriefcaseBusiness },
+  { type: 'resource' as const, resource: 'departments', label: 'Departments', icon: Building2 },
+  { type: 'resource' as const, resource: 'designations', label: 'Designations', icon: BriefcaseBusiness },
+  { type: 'route' as const, route: '/hr-operations/leaves', label: 'Leave Requests', icon: CalendarDays },
+  { type: 'route' as const, route: '/hr-operations/payroll', label: 'Payroll', icon: WalletCards },
+] as const;
+
+const financeModules = [
+  { label: 'Fee Payments', icon: WalletCards, tab: 'payments' },
+  { label: 'Fee Structure', icon: ClipboardCheck, tab: 'structures' },
+  { label: 'Fee Category', icon: Building2, tab: 'categories' },
+] as const;
+
+const learningModules = [
+  { label: 'Homework', icon: ClipboardCheck },
+  { label: 'Lesson Plans', icon: BookOpen },
+  { label: 'Syllabus', icon: GraduationCap },
 ] as const;
 
 export function AdminModulesScreen() {
   return (
-    <SafeAreaView style={styles.safeArea}>
+    <SafeAreaView edges={['top', 'left', 'right']} style={styles.safeArea}>
       <StatusBar style="light" />
       <View style={styles.header}>
         <Pressable
           accessibilityRole="button"
           accessibilityLabel="Back to admin dashboard"
-          onPress={() => router.replace('/dashboard-preview/school-admin')}
+          onPress={() => router.replace('/dashboard')}
           style={styles.backButton}
         >
           <ChevronLeft color={colors.white} size={22} />
@@ -99,6 +113,8 @@ export function AdminModulesScreen() {
           const isSchoolSetup = title === 'School Setup';
           const isAcademic = title === 'Academic';
           const isHrSetup = title === 'HR Setup';
+          const isFinance = title === 'Finance';
+          const isLearning = title === 'Learning';
 
           return (
             <View key={title} style={[cardSurface, styles.groupCard]}>
@@ -121,7 +137,7 @@ export function AdminModulesScreen() {
 
                     return (
                       <Pressable
-                        key={resource}
+                        key={label}
                         accessibilityLabel={`Open ${label}`}
                         accessibilityRole="button"
                         onPress={() =>
@@ -151,19 +167,22 @@ export function AdminModulesScreen() {
               ) : isHrSetup ? (
                 <>
                   <View style={styles.moduleGrid}>
-                    {hrSetupModules.map(({ resource, label, icon: ModuleIcon }, index) => {
+                    {hrSetupModules.map((module, index) => {
+                      const { label, icon: ModuleIcon } = module;
                       const moduleTone = iconTones[index % iconTones.length];
 
                       return (
                         <Pressable
-                          key={resource}
+                          key={label}
                           accessibilityLabel={`Open ${label}`}
                           accessibilityRole="button"
                           onPress={() =>
-                            router.push({
-                              pathname: '/hr-setup/[resource]',
-                              params: { resource },
-                            })
+                            module.type === 'resource'
+                              ? router.push({
+                                  pathname: '/hr-setup/[resource]',
+                                  params: { resource: module.resource },
+                                })
+                              : router.push(module.route)
                           }
                           style={({ pressed }) => [
                             styles.moduleTile,
@@ -186,6 +205,82 @@ export function AdminModulesScreen() {
                   <View style={styles.moduleList}>
                     {modules
                       .filter((module) => !hrSetupModules.some((item) => item.label === module))
+                      .map((module, index, remainingModules) => (
+                        <View
+                          key={module}
+                          style={[
+                            styles.moduleRow,
+                            index === remainingModules.length - 1 ? styles.lastModuleRow : null,
+                          ]}
+                        >
+                          <View style={styles.moduleMarker} />
+                          <Text style={styles.moduleName}>{module}</Text>
+                        </View>
+                      ))}
+                  </View>
+                </>
+              ) : isFinance ? (
+                <View style={styles.moduleGrid}>
+                  {financeModules.map(({ label, icon: ModuleIcon, tab }, index) => {
+                    const moduleTone = iconTones[index % iconTones.length];
+
+                    return (
+                      <Pressable
+                        key={label}
+                        accessibilityLabel={`Open ${label}`}
+                        accessibilityRole="button"
+                        onPress={() => router.push({ pathname: '/finance', params: { tab } })}
+                        style={({ pressed }) => [
+                          styles.moduleTile,
+                          pressed ? styles.moduleTilePressed : null,
+                        ]}
+                      >
+                        <View
+                          style={[
+                            styles.moduleTileIcon,
+                            { backgroundColor: moduleTone.backgroundColor },
+                          ]}
+                        >
+                          <ModuleIcon color={moduleTone.color} size={21} />
+                        </View>
+                        <Text style={styles.moduleTileName}>{label}</Text>
+                      </Pressable>
+                    );
+                  })}
+                </View>
+              ) : isLearning ? (
+                <>
+                  <View style={styles.moduleGrid}>
+                    {learningModules.map(({ label, icon: ModuleIcon }, index) => {
+                      const moduleTone = iconTones[index % iconTones.length];
+
+                      return (
+                        <Pressable
+                          key={label}
+                          accessibilityLabel={`Open ${label}`}
+                          accessibilityRole="button"
+                          onPress={() => router.push('/learning')}
+                          style={({ pressed }) => [
+                            styles.moduleTile,
+                            pressed ? styles.moduleTilePressed : null,
+                          ]}
+                        >
+                          <View
+                            style={[
+                              styles.moduleTileIcon,
+                              { backgroundColor: moduleTone.backgroundColor },
+                            ]}
+                          >
+                            <ModuleIcon color={moduleTone.color} size={21} />
+                          </View>
+                          <Text style={styles.moduleTileName}>{label}</Text>
+                        </Pressable>
+                      );
+                    })}
+                  </View>
+                  <View style={styles.moduleList}>
+                    {modules
+                      .filter((module) => !learningModules.some((item) => item.label === module))
                       .map((module, index, remainingModules) => (
                         <View
                           key={module}
@@ -354,7 +449,7 @@ const styles = StyleSheet.create({
   moduleCount: {
     minWidth: 24,
     color: colors.textSecondary,
-    fontSize: 11,
+    fontSize: 14,
     fontWeight: '600',
     textAlign: 'center',
   },
@@ -370,7 +465,7 @@ const styles = StyleSheet.create({
     paddingBottom: spacing.sm,
   },
   moduleTile: {
-    width: '48%',
+    width: '31%',
     minHeight: 104,
     alignItems: 'center',
     justifyContent: 'center',

@@ -57,8 +57,8 @@ export default function LoginScreen() {
         parent: '/dashboard-preview/parent',
         student: '/dashboard-preview/student',
         teacher: '/dashboard-preview/teacher',
-        'school-admin': '/dashboard-preview/school-admin',
-        principal: '/dashboard-preview/school-admin',
+        'school-admin': '/dashboard',
+        principal: '/dashboard',
       };
       router.replace(roleRoutes[result.data.user.role] ?? '/dashboard-preview');
     } catch (error: any) {

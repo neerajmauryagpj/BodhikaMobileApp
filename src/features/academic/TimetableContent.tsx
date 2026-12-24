@@ -478,14 +478,17 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   viewSwitch: {
+    height: 47,
     flexDirection: 'row',
     padding: 4,
     borderRadius: radii.md,
     backgroundColor: colors.border,
+    flexGrow: 0,
+    flexShrink: 0,
   },
   viewOption: {
     flex: 1,
-    minHeight: 39,
+    height: 39,
     alignItems: 'center',
     justifyContent: 'center',
     borderRadius: radii.sm,

@@ -14,6 +14,8 @@ import { PortalTabBar } from '@/features/portal/PortalTabBar';
 import { AttendanceHistoryContent } from '@/features/academic/AttendanceHistoryContent';
 import { ExaminationResultsContent } from '@/features/academic/ExaminationResultsContent';
 import { TimetableContent } from '@/features/academic/TimetableContent';
+import { FeeLedgerContent } from '@/features/portal/FeeLedgerContent';
+import { LearningPortalContent } from '@/features/portal/LearningPortalContent';
 import {
   portalContent,
   portalRoleLabels,
@@ -122,6 +124,10 @@ function PortalContent({
           <TimetableContent role="student" />
         ) : section === 'results' ? (
           <ExaminationResultsContent role={role} />
+        ) : section === 'fees' || section === 'payment-history' ? (
+          <FeeLedgerContent role={role} section={section} />
+        ) : section === 'homework' ? (
+          <LearningPortalContent role={role} />
         ) : (
           <>
             <View style={[cardSurface, styles.accountNotice]}>
