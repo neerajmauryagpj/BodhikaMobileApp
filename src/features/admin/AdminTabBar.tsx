@@ -13,10 +13,14 @@ const tabs = [
   { key: 'home', label: 'Home', icon: House, route: '/dashboard' },
   { key: 'manage', label: 'Manage', icon: BriefcaseBusiness, route: '/admin-modules' },
   { key: 'reports', label: 'Reports', icon: ChartNoAxesCombined },
-  { key: 'profile', label: 'Profile', icon: UserRound },
+  { key: 'profile', label: 'Profile', icon: UserRound, route: '/profile' },
 ] as const;
 
-export function AdminTabBar({ activeTab }: { activeTab: 'home' | 'manage' }) {
+export function AdminTabBar({
+  activeTab,
+}: {
+  activeTab: 'home' | 'manage' | 'profile';
+}) {
   const insets = useSafeAreaInsets();
 
   return (

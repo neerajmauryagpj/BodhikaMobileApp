@@ -17,6 +17,14 @@
 | Settings | Account preferences and logout |
 | UI states | Loading, empty, offline, error and retry states |
 
+### Current mobile profile API scope
+
+The mobile profile is currently read-only. Account identity is loaded from
+`GET /api/v1/me`; parent/student linked school details and teacher assignments
+come from the authenticated `GET /api/v1/dashboard` response. The current API
+does not provide a profile-update endpoint, so the app must not offer profile
+editing until an authorized update contract is added.
+
 ## 2. Parent features
 
 | Module | Mobile capability | Backend authorization |

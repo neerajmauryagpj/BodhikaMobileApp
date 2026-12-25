@@ -16,6 +16,7 @@ import { ExaminationResultsContent } from '@/features/academic/ExaminationResult
 import { TimetableContent } from '@/features/academic/TimetableContent';
 import { FeeLedgerContent } from '@/features/portal/FeeLedgerContent';
 import { LearningPortalContent } from '@/features/portal/LearningPortalContent';
+import { ProfileScreen } from '@/features/profile/ProfileScreen';
 import {
   portalContent,
   portalRoleLabels,
@@ -63,6 +64,10 @@ export default function PortalSectionScreen() {
         </View>
       </SafeAreaView>
     );
+  }
+
+  if (sectionParam === 'profile') {
+    return <ProfileScreen />;
   }
 
   return <PortalContent role={roleParam} section={sectionParam} />;

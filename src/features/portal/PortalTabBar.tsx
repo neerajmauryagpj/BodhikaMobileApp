@@ -44,10 +44,14 @@ function navigateToTab(role: PortalRole, tab: TabKey) {
     return;
   }
 
-  const sectionByTab: Record<Exclude<TabKey, 'home'>, PortalSection> = {
+  if (tab === 'profile') {
+    router.replace('/profile');
+    return;
+  }
+
+  const sectionByTab: Record<'academics' | 'payments', PortalSection> = {
     academics: 'timetable',
     payments: 'fees',
-    profile: 'profile',
   };
 
   router.replace({

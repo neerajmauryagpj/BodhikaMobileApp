@@ -292,6 +292,14 @@ export function DashboardScreen({ role }: DashboardScreenProps) {
             />
             <Text style={styles.brandName}>BODHIKA</Text>
           </View>
+          <Pressable
+            accessibilityLabel="Open profile"
+            accessibilityRole="button"
+            onPress={() => router.push('/profile')}
+            style={styles.profileButton}
+          >
+            <UserRound color={colors.royalBlue} size={19} />
+          </Pressable>
         </View>
 
         <View style={styles.hero}>
@@ -670,12 +678,16 @@ function FamilyFeatureCard({
   return (
     <Pressable
       accessibilityRole="button"
-      onPress={() =>
+      onPress={() => {
+        if (shortcut.section === 'profile') {
+          router.push('/profile');
+          return;
+        }
         router.push({
           pathname: '/portal-preview',
           params: { role, section: shortcut.section },
-        })
-      }
+        });
+      }}
       style={({ pressed }) => [
         cardSurface,
         styles.familyFeatureCard,
@@ -802,12 +814,16 @@ function ShortcutCard({
     return (
       <Pressable
         accessibilityRole="button"
-        onPress={() =>
+        onPress={() => {
+          if (shortcut.section === 'profile') {
+            router.push('/profile');
+            return;
+          }
           router.push({
             pathname: '/portal-preview',
             params: { role, section: shortcut.section },
-          })
-        }
+          });
+        }}
         style={({ pressed }) => [
           cardSurface,
           styles.shortcutCard,
@@ -975,6 +991,14 @@ const styles = StyleSheet.create({
     fontSize: 16,
     fontWeight: '800',
     letterSpacing: 1.2,
+  },
+  profileButton: {
+    width: 40,
+    height: 40,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderRadius: radii.pill,
+    backgroundColor: colors.blueTint,
   },
   notificationButton: {
     width: 40,
